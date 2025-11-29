@@ -232,11 +232,6 @@ class CalendarSpreadInteractive(QMainWindow):
         self.reset_btn = QPushButton("Reset")
         controls_layout.addWidget(self.reset_btn)
 
-        self.save_btn = QPushButton("Save PNG")
-        controls_layout.addWidget(self.save_btn)
-
-        self.export_btn = QPushButton("Export CSV")
-        controls_layout.addWidget(self.export_btn)
 
         controls.setLayout(controls_layout)
         layout.addWidget(controls)
@@ -256,8 +251,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.far_basis_spin.valueChanged.connect(self._on_change)
         self.refresh_btn.clicked.connect(self._refresh_market)
         self.reset_btn.clicked.connect(self._reset)
-        self.save_btn.clicked.connect(self._save_png)
-        self.export_btn.clicked.connect(self._export_csv)
+        
 
     def _fetch_last(self, symbol):
         try:
@@ -315,12 +309,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.rate_spin.setValue(0.0)
         self.far_basis_spin.setValue(0.0)
 
-    def _save_png(self):
-        self.figure.savefig("calendar_spread_interactive.png", dpi=300, bbox_inches="tight")
-
-    def _export_csv(self):
-        if hasattr(self, "results_df"):
-            self.results_df.to_csv("calendar_spread_interactive_data.csv", index=False)
+    
 
     def _compute_setup_cost(self):
         near_t0 = mibian.BS(
