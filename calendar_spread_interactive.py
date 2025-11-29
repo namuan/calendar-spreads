@@ -108,6 +108,30 @@ class _ComputeWorker(QRunnable):
                 be_str = ", ".join([f"{float(x):.2f}" for x in be_prices])
                 metrics.append(f"Breakevens ~ {be_str}")
 
+            def _breakevens(xs, ys):
+                xs = np.asarray(xs, dtype=float)
+                ys = np.asarray(ys, dtype=float)
+                out = []
+                for i in range(1, len(xs)):
+                    y0 = ys[i - 1]
+                    y1 = ys[i]
+                    if y0 == 0:
+                        out.append(float(xs[i - 1]))
+                    elif y1 == 0:
+                        out.append(float(xs[i]))
+                    elif (y0 > 0 and y1 < 0) or (y0 < 0 and y1 > 0):
+                        x0 = xs[i - 1]
+                        x1 = xs[i]
+                        xb = x0 + (0 - y0) * (x1 - x0) / (y1 - y0)
+                        out.append(float(xb))
+                if not out:
+                    return []
+                uniq = []
+                for v in sorted(out):
+                    if not uniq or abs(v - uniq[-1]) > 1e-6:
+                        uniq.append(v)
+                return uniq
+
             result = {
                 "seq": self.seq,
                 "underlying_prices": underlying_prices,
@@ -169,6 +193,9 @@ class _ComputeWorker(QRunnable):
             result["scenario_down_prices"] = down_prices
             result["scenario_down_payoff"] = payoff_down
             result["scenario_down_spot"] = spot_down_near
+            result["be_prices_baseline"] = _breakevens(underlying_prices, payoff)
+            result["be_prices_up"] = _breakevens(up_prices, payoff_up)
+            result["be_prices_down"] = _breakevens(down_prices, payoff_down)
             self.signals.result.emit(result)
         except Exception as e:
             self.signals.error.emit(str(e))
@@ -424,6 +451,13 @@ class CalendarSpreadInteractive(QMainWindow):
         ax1.set_xlabel("Underlying Price")
         ax1.legend()
         ax1.grid(True, alpha=0.3)
+        ymin1, ymax1 = ax1.get_ylim()
+        rng1 = ymax1 - ymin1
+        ytext1 = 0 + 0.06 * rng1
+        for bp in result.get("be_prices_baseline", []):
+            ax1.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax1.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax1.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext1), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
 
         ax2 = self.figure.add_subplot(3, 1, 2)
         ax2.axhline(y=0, color="black", linestyle="--", alpha=0.5)
@@ -437,6 +471,13 @@ class CalendarSpreadInteractive(QMainWindow):
         ax2.set_xlabel("Underlying Price")
         ax2.legend()
         ax2.grid(True, alpha=0.3)
+        ymin2, ymax2 = ax2.get_ylim()
+        rng2 = ymax2 - ymin2
+        ytext2 = 0 + 0.06 * rng2
+        for bp in result.get("be_prices_up", []):
+            ax2.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax2.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax2.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext2), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
 
         ax3 = self.figure.add_subplot(3, 1, 3)
         ax3.axhline(y=0, color="black", linestyle="--", alpha=0.5)
@@ -450,6 +491,13 @@ class CalendarSpreadInteractive(QMainWindow):
         ax3.set_xlabel("Underlying Price")
         ax3.legend()
         ax3.grid(True, alpha=0.3)
+        ymin3, ymax3 = ax3.get_ylim()
+        rng3 = ymax3 - ymin3
+        ytext3 = 0 + 0.06 * rng3
+        for bp in result.get("be_prices_down", []):
+            ax3.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax3.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax3.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext3), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
         self.figure.tight_layout()
         self.canvas.draw_idle()
 
