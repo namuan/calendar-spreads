@@ -196,6 +196,102 @@ class _ComputeWorker(QRunnable):
             result["be_prices_baseline"] = _breakevens(underlying_prices, payoff)
             result["be_prices_up"] = _breakevens(up_prices, payoff_up)
             result["be_prices_down"] = _breakevens(down_prices, payoff_down)
+
+            spot_up_near_2 = float(p["underlying_spot_near"] * 1.02)
+            spot_up_far_2 = float(p["underlying_spot_far"] * 1.02)
+            ivn_up_2 = max(float(p["iv_near"] - 6.0), 1.0)
+            ivf_up_2 = max(float(p["iv_far"] - 6.0), 1.0)
+            up_prices_2 = np.arange(0.92 * spot_up_near_2, 1.1 * spot_up_far_2, 1.0)
+            near_vals_up_2 = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_up_2,
+                ).callPrice
+                for s in up_prices_2
+            ]
+            far_vals_up_2 = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_up_2,
+                ).callPrice
+                for s in up_prices_2
+            ]
+            payoff_up_2 = np.array(far_vals_up_2) - np.array(near_vals_up_2) - setup_cost
+            result["scenario_up2_prices"] = up_prices_2
+            result["scenario_up2_payoff"] = payoff_up_2
+            result["scenario_up2_spot"] = spot_up_near_2
+
+            spot_up_near_3 = float(p["underlying_spot_near"] * 1.03)
+            spot_up_far_3 = float(p["underlying_spot_far"] * 1.03)
+            ivn_up_3 = max(float(p["iv_near"] - 9.0), 1.0)
+            ivf_up_3 = max(float(p["iv_far"] - 9.0), 1.0)
+            up_prices_3 = np.arange(0.92 * spot_up_near_3, 1.1 * spot_up_far_3, 1.0)
+            near_vals_up_3 = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_up_3,
+                ).callPrice
+                for s in up_prices_3
+            ]
+            far_vals_up_3 = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_up_3,
+                ).callPrice
+                for s in up_prices_3
+            ]
+            payoff_up_3 = np.array(far_vals_up_3) - np.array(near_vals_up_3) - setup_cost
+            result["scenario_up3_prices"] = up_prices_3
+            result["scenario_up3_payoff"] = payoff_up_3
+            result["scenario_up3_spot"] = spot_up_near_3
+
+            spot_down_near_2 = float(p["underlying_spot_near"] * 0.98)
+            spot_down_far_2 = float(p["underlying_spot_far"] * 0.98)
+            ivn_down_2 = float(p["iv_near"] + 6.0)
+            ivf_down_2 = float(p["iv_far"] + 6.0)
+            down_prices_2 = np.arange(0.92 * spot_down_near_2, 1.1 * spot_down_far_2, 1.0)
+            near_vals_down_2 = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_down_2,
+                ).callPrice
+                for s in down_prices_2
+            ]
+            far_vals_down_2 = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_down_2,
+                ).callPrice
+                for s in down_prices_2
+            ]
+            payoff_down_2 = np.array(far_vals_down_2) - np.array(near_vals_down_2) - setup_cost
+            result["scenario_down2_prices"] = down_prices_2
+            result["scenario_down2_payoff"] = payoff_down_2
+            result["scenario_down2_spot"] = spot_down_near_2
+
+            spot_down_near_3 = float(p["underlying_spot_near"] * 0.97)
+            spot_down_far_3 = float(p["underlying_spot_far"] * 0.97)
+            ivn_down_3 = float(p["iv_near"] + 9.0)
+            ivf_down_3 = float(p["iv_far"] + 9.0)
+            down_prices_3 = np.arange(0.92 * spot_down_near_3, 1.1 * spot_down_far_3, 1.0)
+            near_vals_down_3 = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_down_3,
+                ).callPrice
+                for s in down_prices_3
+            ]
+            far_vals_down_3 = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_down_3,
+                ).callPrice
+                for s in down_prices_3
+            ]
+            payoff_down_3 = np.array(far_vals_down_3) - np.array(near_vals_down_3) - setup_cost
+            result["scenario_down3_prices"] = down_prices_3
+            result["scenario_down3_payoff"] = payoff_down_3
+            result["scenario_down3_spot"] = spot_down_near_3
             self.signals.result.emit(result)
         except Exception as e:
             self.signals.error.emit(str(e))
@@ -439,65 +535,70 @@ class CalendarSpreadInteractive(QMainWindow):
         self.results_df = result["df"]
         self.metrics_label.setText(result["metrics_text"])
         self.figure.clear()
-        ax1 = self.figure.add_subplot(3, 1, 1)
-        ax1.axhline(y=0, color="black", linestyle="--", alpha=0.5)
-        ax1.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
-        ax1.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
-        ax1.axvline(x=self.underlying_spot_near, color="blue", linestyle=":", alpha=0.7, label="Spot")
-        ax1.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
-        ax1.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
-        ax1.set_title("Baseline")
-        ax1.set_ylabel("Payoff")
-        ax1.set_xlabel("Underlying Price")
-        ax1.legend()
-        ax1.grid(True, alpha=0.3)
-        ymin1, ymax1 = ax1.get_ylim()
+        gs = self.figure.add_gridspec(2, 2, height_ratios=[1, 1])
+        ax_top = self.figure.add_subplot(gs[0, :])
+        ax_top.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax_top.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax_top.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
+        ax_top.axvline(x=self.underlying_spot_near, color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax_top.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax_top.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax_top.set_title("Baseline")
+        ax_top.set_ylabel("Payoff")
+        ax_top.set_xlabel("Underlying Price")
+        ax_top.legend()
+        ax_top.grid(True, alpha=0.3)
+        ymin1, ymax1 = ax_top.get_ylim()
         rng1 = ymax1 - ymin1
         ytext1 = 0 + 0.06 * rng1
         for bp in result.get("be_prices_baseline", []):
-            ax1.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
-            ax1.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
-            ax1.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext1), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
+            ax_top.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax_top.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax_top.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext1), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
 
-        ax2 = self.figure.add_subplot(3, 1, 2)
-        ax2.axhline(y=0, color="black", linestyle="--", alpha=0.5)
-        ax2.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
-        ax2.plot(result.get("scenario_up_prices", []), result.get("scenario_up_payoff", []), linewidth=2, label="Calendar Payoff")
-        ax2.axvline(x=result.get("scenario_up_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
-        ax2.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
-        ax2.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
-        ax2.set_title("Up 1% | VIX -3% (near & far)")
-        ax2.set_ylabel("Payoff")
-        ax2.set_xlabel("Underlying Price")
-        ax2.legend()
-        ax2.grid(True, alpha=0.3)
-        ymin2, ymax2 = ax2.get_ylim()
+        ax_left = self.figure.add_subplot(gs[1, 0])
+        ax_left.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax_left.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax_left.plot(result.get("scenario_up_prices", []), result.get("scenario_up_payoff", []), linewidth=2, label="Up 1% | VIX -3%")
+        ax_left.plot(result.get("scenario_up2_prices", []), result.get("scenario_up2_payoff", []), linewidth=2, label="Up 2% | VIX -6%")
+        ax_left.plot(result.get("scenario_up3_prices", []), result.get("scenario_up3_payoff", []), linewidth=2, label="Up 3% | VIX -9%")
+        ax_left.axvline(x=result.get("scenario_up_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax_left.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax_left.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax_left.set_title("Up Scenarios (near & far)")
+        ax_left.set_ylabel("Payoff")
+        ax_left.set_xlabel("Underlying Price")
+        ax_left.legend()
+        ax_left.grid(True, alpha=0.3)
+        ymin2, ymax2 = ax_left.get_ylim()
         rng2 = ymax2 - ymin2
         ytext2 = 0 + 0.06 * rng2
         for bp in result.get("be_prices_up", []):
-            ax2.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
-            ax2.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
-            ax2.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext2), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
+            ax_left.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax_left.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax_left.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext2), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
 
-        ax3 = self.figure.add_subplot(3, 1, 3)
-        ax3.axhline(y=0, color="black", linestyle="--", alpha=0.5)
-        ax3.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
-        ax3.plot(result.get("scenario_down_prices", []), result.get("scenario_down_payoff", []), linewidth=2, label="Calendar Payoff")
-        ax3.axvline(x=result.get("scenario_down_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
-        ax3.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
-        ax3.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
-        ax3.set_title("Down 1% | VIX +3% (near & far)")
-        ax3.set_ylabel("Payoff")
-        ax3.set_xlabel("Underlying Price")
-        ax3.legend()
-        ax3.grid(True, alpha=0.3)
-        ymin3, ymax3 = ax3.get_ylim()
+        ax_right = self.figure.add_subplot(gs[1, 1])
+        ax_right.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax_right.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax_right.plot(result.get("scenario_down_prices", []), result.get("scenario_down_payoff", []), linewidth=2, label="Down 1% | VIX +3%")
+        ax_right.plot(result.get("scenario_down2_prices", []), result.get("scenario_down2_payoff", []), linewidth=2, label="Down 2% | VIX +6%")
+        ax_right.plot(result.get("scenario_down3_prices", []), result.get("scenario_down3_payoff", []), linewidth=2, label="Down 3% | VIX +9%")
+        ax_right.axvline(x=result.get("scenario_down_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax_right.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax_right.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax_right.set_title("Down Scenarios (near & far)")
+        ax_right.set_ylabel("Payoff")
+        ax_right.set_xlabel("Underlying Price")
+        ax_right.legend()
+        ax_right.grid(True, alpha=0.3)
+        ymin3, ymax3 = ax_right.get_ylim()
         rng3 = ymax3 - ymin3
         ytext3 = 0 + 0.06 * rng3
         for bp in result.get("be_prices_down", []):
-            ax3.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
-            ax3.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
-            ax3.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext3), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
+            ax_right.axvline(x=bp, color="#ff9800", linestyle=":", alpha=0.7)
+            ax_right.scatter([bp], [0], color="#ff9800", s=25, zorder=5)
+            ax_right.annotate(f"{bp:.2f}", xy=(bp, 0), xytext=(bp, ytext3), ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.2", fc="#fff6cc", ec="#c8a600", lw=0.8))
         self.figure.tight_layout()
         self.canvas.draw_idle()
 
