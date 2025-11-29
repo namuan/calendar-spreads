@@ -50,19 +50,20 @@ class _ComputeWorker(QRunnable):
         try:
             p = self.params
             underlying_prices = np.arange(0.92 * p["underlying_spot_near"], 1.1 * p["underlying_spot_far"], 1.0)
-            near_call_values = []
-            far_call_values = []
-            for s in underlying_prices:
-                near_val = mibian.BS(
+            near_vals = [
+                mibian.BS(
                     [float(s), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
                     volatility=p["iv_near"],
                 ).callPrice
-                far_val = mibian.BS(
+                for s in underlying_prices
+            ]
+            far_vals = [
+                mibian.BS(
                     [float(s + p["far_basis_adjustment"]), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
                     volatility=p["iv_far"],
                 ).callPrice
-                near_call_values.append(near_val)
-                far_call_values.append(far_val)
+                for s in underlying_prices
+            ]
 
             near_t0 = mibian.BS(
                 [p["underlying_spot_near"], p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t0"]],
@@ -74,41 +75,42 @@ class _ComputeWorker(QRunnable):
             ).callPrice
             setup_cost = far_t0 - near_t0
 
-            payoff = np.array(far_call_values) - np.array(near_call_values) - setup_cost
+            payoff = np.array(far_vals) - np.array(near_vals) - setup_cost
             df = pd.DataFrame(
                 {
                     "underlying_price": underlying_prices,
-                    "near_call_value": near_call_values,
-                    "far_call_value": far_call_values,
                     "payoff": payoff,
                 }
             )
 
-            breakevens = df[np.abs(df["payoff"]) < 1.0]
-            max_row = df.loc[df["payoff"].idxmax()]
-            negative = df[df["payoff"] < 0]
-            first_neg = negative.iloc[0] if len(negative) > 0 else None
-            losing_points = df[df["payoff"] < -setup_cost]
-            first_loss = losing_points.iloc[0] if len(losing_points) > 0 else None
+            idx_max = int(np.argmax(payoff))
+            max_payoff = float(payoff[idx_max])
+            max_price = float(underlying_prices[idx_max])
+            neg_idx = np.where(payoff < 0)[0]
+            first_neg = int(neg_idx[0]) if neg_idx.size > 0 else None
+            loss_idx = np.where(payoff < -setup_cost)[0]
+            first_loss = int(loss_idx[0]) if loss_idx.size > 0 else None
+            be_mask = np.abs(payoff) < 1.0
+            be_prices = underlying_prices[be_mask]
 
             metrics = []
             metrics.append(f"Setup Cost: {setup_cost:.2f}")
-            metrics.append(f"Max Profit: {max_row['payoff']:.2f} at {max_row['underlying_price']:.2f}")
+            metrics.append(f"Max Profit: {max_payoff:.2f} at {max_price:.2f}")
             if first_neg is not None:
-                metrics.append(f"First Negative: {first_neg['payoff']:.2f} at {first_neg['underlying_price']:.2f}")
+                metrics.append(
+                    f"First Negative: {payoff[first_neg]:.2f} at {underlying_prices[first_neg]:.2f}"
+                )
             if first_loss is not None:
                 metrics.append(
-                    f"Starts Losing < -setup: {first_loss['payoff']:.2f} at {first_loss['underlying_price']:.2f}"
+                    f"Starts Losing < -setup: {payoff[first_loss]:.2f} at {underlying_prices[first_loss]:.2f}"
                 )
-            if len(breakevens) > 0:
-                be_str = ", ".join([f"{row['underlying_price']:.2f}" for _, row in breakevens.iterrows()])
+            if be_prices.size > 0:
+                be_str = ", ".join([f"{float(x):.2f}" for x in be_prices])
                 metrics.append(f"Breakevens ~ {be_str}")
 
             result = {
                 "seq": self.seq,
                 "underlying_prices": underlying_prices,
-                "near_call_values": near_call_values,
-                "far_call_values": far_call_values,
                 "setup_cost": setup_cost,
                 "payoff": payoff,
                 "df": df,
