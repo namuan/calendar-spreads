@@ -52,25 +52,25 @@ class _ComputeWorker(QRunnable):
             underlying_prices = np.arange(0.92 * p["underlying_spot_near"], 1.1 * p["underlying_spot_far"], 1.0)
             near_vals = [
                 mibian.BS(
-                    [float(s), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
                     volatility=p["iv_near"],
                 ).callPrice
                 for s in underlying_prices
             ]
             far_vals = [
                 mibian.BS(
-                    [float(s + p["far_basis_adjustment"]), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
                     volatility=p["iv_far"],
                 ).callPrice
                 for s in underlying_prices
             ]
 
             near_t0 = mibian.BS(
-                [p["underlying_spot_near"], p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t0"]],
+                [p["underlying_spot_near"], p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t0"]],
                 volatility=p["iv_near"],
             ).callPrice
             far_t0 = mibian.BS(
-                [p["underlying_spot_far"], p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_far_t0"]],
+                [p["underlying_spot_far"], p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t0"]],
                 volatility=p["iv_far"],
             ).callPrice
             setup_cost = far_t0 - near_t0
@@ -126,6 +126,8 @@ class CalendarSpreadInteractive(QMainWindow):
         super().__init__()
         self.setWindowTitle("Calendar Spread Interactive")
         self.strike_price = 5000.0
+        self.strike_price_near = self.strike_price
+        self.strike_price_far = self.strike_price
         self.underlying_spot_near = 5000.0
         self.underlying_spot_far = 5000.0
         self.days_to_expiry_near_t0 = 30.0
@@ -154,88 +156,89 @@ class CalendarSpreadInteractive(QMainWindow):
         central = QWidget()
         layout = QVBoxLayout()
         controls = QGroupBox("Parameters")
-        controls_layout = QHBoxLayout()
+        controls_layout_v = QVBoxLayout()
+        controls_row1 = QHBoxLayout()
+        controls_row2 = QHBoxLayout()
 
         self.near_iv_spin = QDoubleSpinBox()
         self.near_iv_spin.setRange(1.0, 200.0)
         self.near_iv_spin.setDecimals(2)
         self.near_iv_spin.setSingleStep(0.1)
         self.near_iv_spin.setValue(self.iv_near)
-        controls_layout.addWidget(QLabel("IV near (%)"))
-        controls_layout.addWidget(self.near_iv_spin)
+        controls_row1.addWidget(QLabel("Near Month IV (%)"))
+        controls_row1.addWidget(self.near_iv_spin)
 
         self.far_iv_spin = QDoubleSpinBox()
         self.far_iv_spin.setRange(1.0, 200.0)
         self.far_iv_spin.setDecimals(2)
         self.far_iv_spin.setSingleStep(0.1)
         self.far_iv_spin.setValue(self.iv_far)
-        controls_layout.addWidget(QLabel("IV far (%)"))
-        controls_layout.addWidget(self.far_iv_spin)
+        controls_row1.addWidget(QLabel("Far Month IV (%)"))
+        controls_row1.addWidget(self.far_iv_spin)
 
-        self.strike_spin = QDoubleSpinBox()
-        self.strike_spin.setRange(1.0, 100000.0)
-        self.strike_spin.setDecimals(2)
-        self.strike_spin.setSingleStep(1.0)
-        self.strike_spin.setValue(self.strike_price)
-        controls_layout.addWidget(QLabel("strike"))
-        controls_layout.addWidget(self.strike_spin)
+        self.strike_near_spin = QDoubleSpinBox()
+        self.strike_near_spin.setRange(1.0, 100000.0)
+        self.strike_near_spin.setDecimals(2)
+        self.strike_near_spin.setSingleStep(1.0)
+        self.strike_near_spin.setValue(self.strike_price_near)
+        controls_row2.addWidget(QLabel("Near Month Strike"))
+        controls_row2.addWidget(self.strike_near_spin)
 
-        self.spot_near_spin = QDoubleSpinBox()
-        self.spot_near_spin.setRange(1.0, 100000.0)
-        self.spot_near_spin.setDecimals(2)
-        self.spot_near_spin.setSingleStep(1.0)
-        self.spot_near_spin.setValue(self.underlying_spot_near)
-        controls_layout.addWidget(QLabel("Spot (near)"))
-        controls_layout.addWidget(self.spot_near_spin)
+        self.strike_far_spin = QDoubleSpinBox()
+        self.strike_far_spin.setRange(1.0, 100000.0)
+        self.strike_far_spin.setDecimals(2)
+        self.strike_far_spin.setSingleStep(1.0)
+        self.strike_far_spin.setValue(self.strike_price_far)
+        controls_row2.addWidget(QLabel("Far Month Strike"))
+        controls_row2.addWidget(self.strike_far_spin)
 
-        self.spot_far_spin = QDoubleSpinBox()
-        self.spot_far_spin.setRange(1.0, 100000.0)
-        self.spot_far_spin.setDecimals(2)
-        self.spot_far_spin.setSingleStep(1.0)
-        self.spot_far_spin.setValue(self.underlying_spot_far)
-        controls_layout.addWidget(QLabel("Spot (far)"))
-        controls_layout.addWidget(self.spot_far_spin)
+        self.spot_near_label = QLabel(f"{self.underlying_spot_near:.2f}")
+        controls_row2.addWidget(QLabel("Underlying Price (SPX)"))
+        controls_row2.addWidget(self.spot_near_label)
+
+        
 
         self.near_days_spin = QDoubleSpinBox()
         self.near_days_spin.setRange(0.001, 365.0)
         self.near_days_spin.setDecimals(3)
         self.near_days_spin.setSingleStep(0.5)
         self.near_days_spin.setValue(self.days_to_expiry_near_t0)
-        controls_layout.addWidget(QLabel("days_near"))
-        controls_layout.addWidget(self.near_days_spin)
+        controls_row1.addWidget(QLabel("Near Month Days"))
+        controls_row1.addWidget(self.near_days_spin)
 
         self.far_days_spin = QDoubleSpinBox()
         self.far_days_spin.setRange(0.001, 365.0)
         self.far_days_spin.setDecimals(3)
         self.far_days_spin.setSingleStep(0.5)
         self.far_days_spin.setValue(self.days_to_expiry_far_t0)
-        controls_layout.addWidget(QLabel("days_far"))
-        controls_layout.addWidget(self.far_days_spin)
+        controls_row1.addWidget(QLabel("Far Month Days"))
+        controls_row1.addWidget(self.far_days_spin)
 
         self.rate_spin = QDoubleSpinBox()
         self.rate_spin.setRange(-100.0, 100.0)
         self.rate_spin.setDecimals(2)
         self.rate_spin.setSingleStep(0.1)
         self.rate_spin.setValue(self.risk_free_rate_pct)
-        controls_layout.addWidget(QLabel("rate (%)"))
-        controls_layout.addWidget(self.rate_spin)
+        controls_row1.addWidget(QLabel("Risk-free Rate (%)"))
+        controls_row1.addWidget(self.rate_spin)
 
         self.far_basis_spin = QDoubleSpinBox()
         self.far_basis_spin.setRange(-1000.0, 1000.0)
         self.far_basis_spin.setDecimals(2)
         self.far_basis_spin.setSingleStep(1.0)
         self.far_basis_spin.setValue(self.far_basis_adjustment)
-        controls_layout.addWidget(QLabel("far_basis"))
-        controls_layout.addWidget(self.far_basis_spin)
+        controls_row1.addWidget(QLabel("Far Month Basis"))
+        controls_row1.addWidget(self.far_basis_spin)
 
         self.refresh_btn = QPushButton("Refresh SPX/VIX")
-        controls_layout.addWidget(self.refresh_btn)
+        controls_row1.addWidget(self.refresh_btn)
 
         self.reset_btn = QPushButton("Reset")
-        controls_layout.addWidget(self.reset_btn)
+        controls_row1.addWidget(self.reset_btn)
 
-
-        controls.setLayout(controls_layout)
+        controls_layout_v.addLayout(controls_row1)
+        controls_layout_v.addLayout(controls_row2)
+        controls.setLayout(controls_layout_v)
         layout.addWidget(controls)
         layout.addWidget(self.canvas)
         layout.addWidget(self.metrics_label)
@@ -244,9 +247,9 @@ class CalendarSpreadInteractive(QMainWindow):
 
         self.near_iv_spin.valueChanged.connect(self._on_change)
         self.far_iv_spin.valueChanged.connect(self._on_change)
-        self.strike_spin.valueChanged.connect(self._on_change)
-        self.spot_near_spin.valueChanged.connect(self._on_change)
-        self.spot_far_spin.valueChanged.connect(self._on_change)
+        self.strike_near_spin.valueChanged.connect(self._on_change)
+        self.strike_far_spin.valueChanged.connect(self._on_change)
+        
         self.near_days_spin.valueChanged.connect(self._on_change)
         self.far_days_spin.valueChanged.connect(self._on_change)
         self.rate_spin.valueChanged.connect(self._on_change)
@@ -273,15 +276,17 @@ class CalendarSpreadInteractive(QMainWindow):
             self.underlying_spot_near = float(spx)
             self.underlying_spot_far = float(spx)
             self.strike_price = float(round(spx / 5) * 5)
+            self.strike_price_near = self.strike_price
+            self.strike_price_far = self.strike_price
         if vix is not None and vix > 0:
             self.iv_near = float(vix)
             self.iv_far = float(vix)
 
     def _refresh_market(self):
         self._init_market_defaults()
-        self.spot_near_spin.setValue(self.underlying_spot_near)
-        self.spot_far_spin.setValue(self.underlying_spot_far)
-        self.strike_spin.setValue(self.strike_price)
+        self.spot_near_label.setText(f"{self.underlying_spot_near:.2f}")
+        self.strike_near_spin.setValue(self.strike_price_near)
+        self.strike_far_spin.setValue(self.strike_price_far)
         self.near_iv_spin.setValue(self.iv_near)
         self.far_iv_spin.setValue(self.iv_far)
         self._schedule_compute()
@@ -289,9 +294,9 @@ class CalendarSpreadInteractive(QMainWindow):
     def _on_change(self):
         self.iv_near = self.near_iv_spin.value()
         self.iv_far = self.far_iv_spin.value()
-        self.strike_price = self.strike_spin.value()
-        self.underlying_spot_near = self.spot_near_spin.value()
-        self.underlying_spot_far = self.spot_far_spin.value()
+        self.strike_price_near = self.strike_near_spin.value()
+        self.strike_price_far = self.strike_far_spin.value()
+        
         self.days_to_expiry_near_t0 = self.near_days_spin.value()
         self.days_to_expiry_far_t0 = self.far_days_spin.value()
         self.days_to_expiry_near_t1 = 0.001
@@ -303,9 +308,10 @@ class CalendarSpreadInteractive(QMainWindow):
     def _reset(self):
         self.near_iv_spin.setValue(20.0)
         self.far_iv_spin.setValue(20.0)
-        self.strike_spin.setValue(self.strike_price)
-        self.spot_near_spin.setValue(self.underlying_spot_near)
-        self.spot_far_spin.setValue(self.underlying_spot_far)
+        self.strike_near_spin.setValue(self.strike_price_near)
+        self.strike_far_spin.setValue(self.strike_price_far)
+        self.spot_near_label.setText(f"{self.underlying_spot_near:.2f}")
+        self.underlying_spot_far = self.underlying_spot_near
         self.near_days_spin.setValue(30.0)
         self.far_days_spin.setValue(60.0)
         self.rate_spin.setValue(0.0)
@@ -315,11 +321,11 @@ class CalendarSpreadInteractive(QMainWindow):
 
     def _compute_setup_cost(self):
         near_t0 = mibian.BS(
-            [self.underlying_spot_near, self.strike_price, self.risk_free_rate_pct, self.days_to_expiry_near_t0],
+            [self.underlying_spot_near, self.strike_price_near, self.risk_free_rate_pct, self.days_to_expiry_near_t0],
             volatility=self.iv_near,
         ).callPrice
         far_t0 = mibian.BS(
-            [self.underlying_spot_far, self.strike_price, self.risk_free_rate_pct, self.days_to_expiry_far_t0],
+            [self.underlying_spot_far, self.strike_price_far, self.risk_free_rate_pct, self.days_to_expiry_far_t0],
             volatility=self.iv_far,
         ).callPrice
         return far_t0 - near_t0
@@ -332,7 +338,8 @@ class CalendarSpreadInteractive(QMainWindow):
         params = {
             "iv_near": self.iv_near,
             "iv_far": self.iv_far,
-            "strike_price": self.strike_price,
+            "strike_price_near": self.strike_price_near,
+            "strike_price_far": self.strike_price_far,
             "underlying_spot_near": self.underlying_spot_near,
             "underlying_spot_far": self.underlying_spot_far,
             "days_to_expiry_near_t0": self.days_to_expiry_near_t0,
@@ -356,6 +363,9 @@ class CalendarSpreadInteractive(QMainWindow):
         ax.axhline(y=0, color="black", linestyle="--", alpha=0.5)
         ax.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
         ax.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
+        ax.axvline(x=self.underlying_spot_near, color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
         ax.set_ylabel("Payoff")
         ax.set_xlabel("Underlying Price")
         ax.legend()
