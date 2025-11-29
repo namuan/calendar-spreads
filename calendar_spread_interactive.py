@@ -324,7 +324,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self._debounce.timeout.connect(self._start_compute)
         self._init_market_defaults()
         self._build_ui()
-        self._schedule_compute()
+        
 
     def _build_ui(self):
         central = QWidget()
@@ -407,6 +407,9 @@ class CalendarSpreadInteractive(QMainWindow):
         self.refresh_btn = QPushButton("Refresh SPX/VIX")
         controls_row1.addWidget(self.refresh_btn)
 
+        self.compute_btn = QPushButton("Compute")
+        controls_row1.addWidget(self.compute_btn)
+
         self.reset_btn = QPushButton("Reset")
         controls_row1.addWidget(self.reset_btn)
 
@@ -430,8 +433,14 @@ class CalendarSpreadInteractive(QMainWindow):
         self.rate_spin.valueChanged.connect(self._on_change)
         self.far_basis_spin.valueChanged.connect(self._on_change)
         self.refresh_btn.clicked.connect(self._refresh_market)
+        self.compute_btn.clicked.connect(self._compute_clicked)
         self.reset_btn.clicked.connect(self._reset)
         
+    def _compute_clicked(self):
+        if self._debounce.isActive():
+            self._debounce.stop()
+        self._compute_seq += 1
+        self._start_compute()
 
     def _set_busy(self, busy: bool):
         if busy:
@@ -477,7 +486,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.strike_far_spin.setValue(self.strike_price_far)
         self.near_iv_spin.setValue(self.iv_near)
         self.far_iv_spin.setValue(self.iv_far)
-        self._schedule_compute()
+        
 
     def _on_change(self):
         self.iv_near = self.near_iv_spin.value()
@@ -491,7 +500,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.days_to_expiry_far_t1 = max(self.days_to_expiry_far_t0 - self.days_to_expiry_near_t1, 0.001)
         self.risk_free_rate_pct = self.rate_spin.value()
         self.far_basis_adjustment = self.far_basis_spin.value()
-        self._schedule_compute()
+        
 
     def _reset(self):
         self.near_iv_spin.setValue(20.0)
