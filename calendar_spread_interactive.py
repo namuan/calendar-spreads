@@ -19,6 +19,7 @@ import pandas as pd
 import mibian
 import yfinance as yf
 from PyQt6.QtCore import Qt, QThreadPool, QRunnable, QObject, pyqtSignal, QTimer
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -29,6 +30,8 @@ from PyQt6.QtWidgets import (
     QDoubleSpinBox,
     QPushButton,
     QGroupBox,
+    QProgressBar,
+    QGraphicsColorizeEffect,
 )
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -307,6 +310,10 @@ class CalendarSpreadInteractive(QMainWindow):
         self.iv_far = 20.0
         self.figure = Figure(figsize=(10, 7))
         self.canvas = FigureCanvas(self.figure)
+        self._busy_bar = QProgressBar()
+        self._busy_bar.setRange(0, 0)
+        self._busy_bar.setTextVisible(False)
+        self._busy_bar.hide()
         self.metrics_label = QLabel("")
         self.metrics_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.thread_pool = QThreadPool()
@@ -407,6 +414,7 @@ class CalendarSpreadInteractive(QMainWindow):
         controls_layout_v.addLayout(controls_row2)
         controls.setLayout(controls_layout_v)
         layout.addWidget(controls)
+        layout.addWidget(self._busy_bar)
         layout.addWidget(self.canvas)
         layout.addWidget(self.metrics_label)
         central.setLayout(layout)
@@ -424,6 +432,19 @@ class CalendarSpreadInteractive(QMainWindow):
         self.refresh_btn.clicked.connect(self._refresh_market)
         self.reset_btn.clicked.connect(self._reset)
         
+
+    def _set_busy(self, busy: bool):
+        if busy:
+            eff = QGraphicsColorizeEffect(self)
+            eff.setColor(QColor(40, 120, 255))
+            eff.setStrength(0.35)
+            self.canvas.setGraphicsEffect(eff)
+            self._busy_bar.show()
+            self.setCursor(Qt.CursorShape.BusyCursor)
+        else:
+            self.canvas.setGraphicsEffect(None)
+            self._busy_bar.hide()
+            self.unsetCursor()
 
     def _fetch_last(self, symbol):
         try:
@@ -502,6 +523,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self._debounce.start()
 
     def _start_compute(self):
+        self._set_busy(True)
         params = {
             "iv_near": self.iv_near,
             "iv_far": self.iv_far,
@@ -523,6 +545,7 @@ class CalendarSpreadInteractive(QMainWindow):
     def _handle_result(self, result):
         if result.get("seq") != self._compute_seq:
             return
+        self._set_busy(False)
         self.results_df = result["df"]
         self.metrics_label.setText(result["metrics_text"])
         self.figure.clear()
