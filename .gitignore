@@ -1,0 +1,18 @@
+# Ignore all root items
+/*
+# Unignore folders
+!assets/
+!src/
+!tests/
+!scripts/
+!.kiro/
+!.trae/
+
+# Unignore files
+!.gitignore
+!README.md
+!calendar_spread_interactive.py
+
+# Python
+__pycache__/
+*.egg-info/
