@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import mibian
 import yfinance as yf
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QThreadPool, QRunnable, QObject, pyqtSignal, QTimer
 from PyQt6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -32,6 +32,91 @@ from PyQt6.QtWidgets import (
 )
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+
+
+class _WorkerSignals(QObject):
+    result = pyqtSignal(object)
+    error = pyqtSignal(str)
+
+
+class _ComputeWorker(QRunnable):
+    def __init__(self, seq, params):
+        super().__init__()
+        self.seq = seq
+        self.params = params
+        self.signals = _WorkerSignals()
+
+    def run(self):
+        try:
+            p = self.params
+            sT = np.arange(0.92 * p["nifty_jul_fut"], 1.1 * p["nifty_aug_fut"], 1.0)
+            jul_prices = []
+            aug_prices = []
+            for s in sT:
+                jul_p = mibian.BS(
+                    [float(s), p["strike_price"], p["interest_rate"], p["short_days_t1"]],
+                    volatility=p["short_iv"],
+                ).callPrice
+                aug_p = mibian.BS(
+                    [float(s + p["long_basis"]), p["strike_price"], p["interest_rate"], p["long_days_t1"]],
+                    volatility=p["long_iv"],
+                ).callPrice
+                jul_prices.append(jul_p)
+                aug_prices.append(aug_p)
+
+            jul_t0 = mibian.BS(
+                [p["nifty_jul_fut"], p["strike_price"], p["interest_rate"], p["short_days_t0"]],
+                volatility=p["short_iv"],
+            ).callPrice
+            aug_t0 = mibian.BS(
+                [p["nifty_aug_fut"], p["strike_price"], p["interest_rate"], p["long_days_t0"]],
+                volatility=p["long_iv"],
+            ).callPrice
+            setup_cost = aug_t0 - jul_t0
+
+            payoff = np.array(aug_prices) - np.array(jul_prices) - setup_cost
+            df = pd.DataFrame(
+                {
+                    "nifty_price": sT,
+                    "jul_call_price": jul_prices,
+                    "aug_call_price": aug_prices,
+                    "payoff": payoff,
+                }
+            )
+
+            breakevens = df[np.abs(df["payoff"]) < 1.0]
+            max_row = df.loc[df["payoff"].idxmax()]
+            negative = df[df["payoff"] < 0]
+            first_neg = negative.iloc[0] if len(negative) > 0 else None
+            losing_points = df[df["payoff"] < -setup_cost]
+            first_loss = losing_points.iloc[0] if len(losing_points) > 0 else None
+
+            metrics = []
+            metrics.append(f"Setup Cost: {setup_cost:.2f}")
+            metrics.append(f"Max Profit: {max_row['payoff']:.2f} at {max_row['nifty_price']:.2f}")
+            if first_neg is not None:
+                metrics.append(f"First Negative: {first_neg['payoff']:.2f} at {first_neg['nifty_price']:.2f}")
+            if first_loss is not None:
+                metrics.append(
+                    f"Starts Losing < -setup: {first_loss['payoff']:.2f} at {first_loss['nifty_price']:.2f}"
+                )
+            if len(breakevens) > 0:
+                be_str = ", ".join([f"{row['nifty_price']:.2f}" for _, row in breakevens.iterrows()])
+                metrics.append(f"Breakevens ~ {be_str}")
+
+            result = {
+                "seq": self.seq,
+                "sT": sT,
+                "jul_prices": jul_prices,
+                "aug_prices": aug_prices,
+                "setup_cost": setup_cost,
+                "payoff": payoff,
+                "df": df,
+                "metrics_text": " | ".join(metrics),
+            }
+            self.signals.result.emit(result)
+        except Exception as e:
+            self.signals.error.emit(str(e))
 
 
 class CalendarSpreadInteractive(QMainWindow):
@@ -53,9 +138,15 @@ class CalendarSpreadInteractive(QMainWindow):
         self.canvas = FigureCanvas(self.figure)
         self.metrics_label = QLabel("")
         self.metrics_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.thread_pool = QThreadPool()
+        self._compute_seq = 0
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(100)
+        self._debounce.timeout.connect(self._start_compute)
         self._init_market_defaults()
         self._build_ui()
-        self.update_plot()
+        self._schedule_compute()
 
     def _build_ui(self):
         central = QWidget()
@@ -197,7 +288,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.strike_spin.setValue(self.strike_price)
         self.short_iv_spin.setValue(self.short_iv)
         self.long_iv_spin.setValue(self.long_iv)
-        self.update_plot()
+        self._schedule_compute()
 
     def _on_change(self):
         self.short_iv = self.short_iv_spin.value()
@@ -211,7 +302,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.long_days_t1 = max(self.long_days_t0 - self.short_days_t1, 0.001)
         self.interest_rate = self.rate_spin.value()
         self.long_basis = self.long_basis_spin.value()
-        self.update_plot()
+        self._schedule_compute()
 
     def _reset(self):
         self.short_iv_spin.setValue(20.0)
@@ -242,69 +333,46 @@ class CalendarSpreadInteractive(QMainWindow):
         ).callPrice
         return aug_t0 - jul_t0
 
-    def update_plot(self):
-        sT = np.arange(0.92 * self.nifty_jul_fut, 1.1 * self.nifty_aug_fut, 1.0)
-        jul_prices = []
-        aug_prices = []
-        for s in sT:
-            jul_p = mibian.BS(
-                [float(s), self.strike_price, self.interest_rate, self.short_days_t1],
-                volatility=self.short_iv,
-            ).callPrice
-            aug_p = mibian.BS(
-                [float(s + self.long_basis), self.strike_price, self.interest_rate, self.long_days_t1],
-                volatility=self.long_iv,
-            ).callPrice
-            jul_prices.append(jul_p)
-            aug_prices.append(aug_p)
+    def _schedule_compute(self):
+        self._compute_seq += 1
+        self._debounce.start()
 
-        setup_cost = self._compute_setup_cost()
-        payoff = np.array(aug_prices) - np.array(jul_prices) - setup_cost
-        self.df = pd.DataFrame(
-            {
-                "nifty_price": sT,
-                "jul_call_price": jul_prices,
-                "aug_call_price": aug_prices,
-                "payoff": payoff,
-            }
-        )
+    def _start_compute(self):
+        params = {
+            "short_iv": self.short_iv,
+            "long_iv": self.long_iv,
+            "strike_price": self.strike_price,
+            "nifty_jul_fut": self.nifty_jul_fut,
+            "nifty_aug_fut": self.nifty_aug_fut,
+            "short_days_t0": self.short_days_t0,
+            "long_days_t0": self.long_days_t0,
+            "short_days_t1": self.short_days_t1,
+            "long_days_t1": self.long_days_t1,
+            "interest_rate": self.interest_rate,
+            "long_basis": self.long_basis,
+        }
+        worker = _ComputeWorker(self._compute_seq, params)
+        worker.signals.result.connect(self._handle_result)
+        self.thread_pool.start(worker)
 
-        breakevens = self.df[np.abs(self.df["payoff"]) < 1.0]
-        max_row = self.df.loc[self.df["payoff"].idxmax()]
-        negative = self.df[self.df["payoff"] < 0]
-        first_neg = negative.iloc[0] if len(negative) > 0 else None
-        losing_points = self.df[self.df["payoff"] < -setup_cost]
-        first_loss = losing_points.iloc[0] if len(losing_points) > 0 else None
-
-        metrics = []
-        metrics.append(f"Setup Cost: {setup_cost:.2f}")
-        metrics.append(f"Max Profit: {max_row['payoff']:.2f} at {max_row['nifty_price']:.2f}")
-        if first_neg is not None:
-            metrics.append(f"First Negative: {first_neg['payoff']:.2f} at {first_neg['nifty_price']:.2f}")
-        if first_loss is not None:
-            metrics.append(
-                f"Starts Losing < -setup: {first_loss['payoff']:.2f} at {first_loss['nifty_price']:.2f}"
-            )
-        if len(breakevens) > 0:
-            be_str = ", ".join(
-                [f"{row['nifty_price']:.2f}" for _, row in breakevens.iterrows()]
-            )
-            metrics.append(f"Breakevens ~ {be_str}")
-        self.metrics_label.setText(" | ".join(metrics))
-
+    def _handle_result(self, result):
+        if result.get("seq") != self._compute_seq:
+            return
+        self.df = result["df"]
+        self.metrics_label.setText(result["metrics_text"])
         self.figure.clear()
         ax1 = self.figure.add_subplot(2, 1, 1)
         ax1.axhline(y=0, color="black", linestyle="--", alpha=0.5)
-        ax1.axhline(y=-setup_cost, color="red", linestyle="--", alpha=0.7)
-        ax1.plot(sT, payoff, linewidth=2, label="Calendar Payoff")
+        ax1.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax1.plot(result["sT"], result["payoff"], linewidth=2, label="Calendar Payoff")
         ax1.set_ylabel("Payoff")
         ax1.set_xlabel("Nifty Price")
         ax1.legend()
         ax1.grid(True, alpha=0.3)
 
         ax2 = self.figure.add_subplot(2, 1, 2)
-        ax2.plot(sT, aug_prices, label="Long Call Value", linewidth=2)
-        ax2.plot(sT, jul_prices, label="Short Call Value", linewidth=2)
+        ax2.plot(result["sT"], result["aug_prices"], label="Long Call Value", linewidth=2)
+        ax2.plot(result["sT"], result["jul_prices"], label="Short Call Value", linewidth=2)
         ax2.set_ylabel("Option Value")
         ax2.set_xlabel("Nifty Price")
         ax2.legend()
