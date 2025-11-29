@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QProgressBar,
     QGraphicsColorizeEffect,
+    QSizePolicy,
 )
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -310,6 +311,7 @@ class CalendarSpreadInteractive(QMainWindow):
         self.iv_far = 20.0
         self.figure = Figure(figsize=(10, 7))
         self.canvas = FigureCanvas(self.figure)
+        self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._busy_bar = QProgressBar()
         self._busy_bar.setRange(0, 0)
         self._busy_bar.setTextVisible(False)
@@ -416,10 +418,17 @@ class CalendarSpreadInteractive(QMainWindow):
         controls_layout_v.addLayout(controls_row1)
         controls_layout_v.addLayout(controls_row2)
         controls.setLayout(controls_layout_v)
+        controls.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.metrics_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._busy_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         layout.addWidget(controls)
+        layout.addWidget(self.metrics_label)
         layout.addWidget(self._busy_bar)
         layout.addWidget(self.canvas)
-        layout.addWidget(self.metrics_label)
+        layout.setStretch(0, 0)
+        layout.setStretch(1, 0)
+        layout.setStretch(2, 0)
+        layout.setStretch(3, 1)
         central.setLayout(layout)
         self.setCentralWidget(central)
 
