@@ -49,37 +49,37 @@ class _ComputeWorker(QRunnable):
     def run(self):
         try:
             p = self.params
-            sT = np.arange(0.92 * p["nifty_jul_fut"], 1.1 * p["nifty_aug_fut"], 1.0)
-            jul_prices = []
-            aug_prices = []
-            for s in sT:
-                jul_p = mibian.BS(
-                    [float(s), p["strike_price"], p["interest_rate"], p["short_days_t1"]],
-                    volatility=p["short_iv"],
+            underlying_prices = np.arange(0.92 * p["underlying_spot_near"], 1.1 * p["underlying_spot_far"], 1.0)
+            near_call_values = []
+            far_call_values = []
+            for s in underlying_prices:
+                near_val = mibian.BS(
+                    [float(s), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=p["iv_near"],
                 ).callPrice
-                aug_p = mibian.BS(
-                    [float(s + p["long_basis"]), p["strike_price"], p["interest_rate"], p["long_days_t1"]],
-                    volatility=p["long_iv"],
+                far_val = mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=p["iv_far"],
                 ).callPrice
-                jul_prices.append(jul_p)
-                aug_prices.append(aug_p)
+                near_call_values.append(near_val)
+                far_call_values.append(far_val)
 
-            jul_t0 = mibian.BS(
-                [p["nifty_jul_fut"], p["strike_price"], p["interest_rate"], p["short_days_t0"]],
-                volatility=p["short_iv"],
+            near_t0 = mibian.BS(
+                [p["underlying_spot_near"], p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_near_t0"]],
+                volatility=p["iv_near"],
             ).callPrice
-            aug_t0 = mibian.BS(
-                [p["nifty_aug_fut"], p["strike_price"], p["interest_rate"], p["long_days_t0"]],
-                volatility=p["long_iv"],
+            far_t0 = mibian.BS(
+                [p["underlying_spot_far"], p["strike_price"], p["risk_free_rate_pct"], p["days_to_expiry_far_t0"]],
+                volatility=p["iv_far"],
             ).callPrice
-            setup_cost = aug_t0 - jul_t0
+            setup_cost = far_t0 - near_t0
 
-            payoff = np.array(aug_prices) - np.array(jul_prices) - setup_cost
+            payoff = np.array(far_call_values) - np.array(near_call_values) - setup_cost
             df = pd.DataFrame(
                 {
-                    "nifty_price": sT,
-                    "jul_call_price": jul_prices,
-                    "aug_call_price": aug_prices,
+                    "underlying_price": underlying_prices,
+                    "near_call_value": near_call_values,
+                    "far_call_value": far_call_values,
                     "payoff": payoff,
                 }
             )
@@ -93,22 +93,22 @@ class _ComputeWorker(QRunnable):
 
             metrics = []
             metrics.append(f"Setup Cost: {setup_cost:.2f}")
-            metrics.append(f"Max Profit: {max_row['payoff']:.2f} at {max_row['nifty_price']:.2f}")
+            metrics.append(f"Max Profit: {max_row['payoff']:.2f} at {max_row['underlying_price']:.2f}")
             if first_neg is not None:
-                metrics.append(f"First Negative: {first_neg['payoff']:.2f} at {first_neg['nifty_price']:.2f}")
+                metrics.append(f"First Negative: {first_neg['payoff']:.2f} at {first_neg['underlying_price']:.2f}")
             if first_loss is not None:
                 metrics.append(
-                    f"Starts Losing < -setup: {first_loss['payoff']:.2f} at {first_loss['nifty_price']:.2f}"
+                    f"Starts Losing < -setup: {first_loss['payoff']:.2f} at {first_loss['underlying_price']:.2f}"
                 )
             if len(breakevens) > 0:
-                be_str = ", ".join([f"{row['nifty_price']:.2f}" for _, row in breakevens.iterrows()])
+                be_str = ", ".join([f"{row['underlying_price']:.2f}" for _, row in breakevens.iterrows()])
                 metrics.append(f"Breakevens ~ {be_str}")
 
             result = {
                 "seq": self.seq,
-                "sT": sT,
-                "jul_prices": jul_prices,
-                "aug_prices": aug_prices,
+                "underlying_prices": underlying_prices,
+                "near_call_values": near_call_values,
+                "far_call_values": far_call_values,
                 "setup_cost": setup_cost,
                 "payoff": payoff,
                 "df": df,
@@ -124,16 +124,16 @@ class CalendarSpreadInteractive(QMainWindow):
         super().__init__()
         self.setWindowTitle("Calendar Spread Interactive")
         self.strike_price = 5000.0
-        self.nifty_jul_fut = 5000.0
-        self.nifty_aug_fut = 5000.0
-        self.short_days_t0 = 30.0
-        self.long_days_t0 = 60.0
-        self.short_days_t1 = 0.001
-        self.long_days_t1 = self.long_days_t0 - self.short_days_t1
-        self.interest_rate = 0.0
-        self.long_basis = 0.0
-        self.short_iv = 20.0
-        self.long_iv = 20.0
+        self.underlying_spot_near = 5000.0
+        self.underlying_spot_far = 5000.0
+        self.days_to_expiry_near_t0 = 30.0
+        self.days_to_expiry_far_t0 = 60.0
+        self.days_to_expiry_near_t1 = 0.001
+        self.days_to_expiry_far_t1 = self.days_to_expiry_far_t0 - self.days_to_expiry_near_t1
+        self.risk_free_rate_pct = 0.0
+        self.far_basis_adjustment = 0.0
+        self.iv_near = 20.0
+        self.iv_far = 20.0
         self.figure = Figure(figsize=(10, 7))
         self.canvas = FigureCanvas(self.figure)
         self.metrics_label = QLabel("")
@@ -154,21 +154,21 @@ class CalendarSpreadInteractive(QMainWindow):
         controls = QGroupBox("Parameters")
         controls_layout = QHBoxLayout()
 
-        self.short_iv_spin = QDoubleSpinBox()
-        self.short_iv_spin.setRange(1.0, 200.0)
-        self.short_iv_spin.setDecimals(2)
-        self.short_iv_spin.setSingleStep(0.1)
-        self.short_iv_spin.setValue(self.short_iv)
-        controls_layout.addWidget(QLabel("short_IV (%)"))
-        controls_layout.addWidget(self.short_iv_spin)
+        self.near_iv_spin = QDoubleSpinBox()
+        self.near_iv_spin.setRange(1.0, 200.0)
+        self.near_iv_spin.setDecimals(2)
+        self.near_iv_spin.setSingleStep(0.1)
+        self.near_iv_spin.setValue(self.iv_near)
+        controls_layout.addWidget(QLabel("IV near (%)"))
+        controls_layout.addWidget(self.near_iv_spin)
 
-        self.long_iv_spin = QDoubleSpinBox()
-        self.long_iv_spin.setRange(1.0, 200.0)
-        self.long_iv_spin.setDecimals(2)
-        self.long_iv_spin.setSingleStep(0.1)
-        self.long_iv_spin.setValue(self.long_iv)
-        controls_layout.addWidget(QLabel("long_IV (%)"))
-        controls_layout.addWidget(self.long_iv_spin)
+        self.far_iv_spin = QDoubleSpinBox()
+        self.far_iv_spin.setRange(1.0, 200.0)
+        self.far_iv_spin.setDecimals(2)
+        self.far_iv_spin.setSingleStep(0.1)
+        self.far_iv_spin.setValue(self.iv_far)
+        controls_layout.addWidget(QLabel("IV far (%)"))
+        controls_layout.addWidget(self.far_iv_spin)
 
         self.strike_spin = QDoubleSpinBox()
         self.strike_spin.setRange(1.0, 100000.0)
@@ -178,53 +178,53 @@ class CalendarSpreadInteractive(QMainWindow):
         controls_layout.addWidget(QLabel("strike"))
         controls_layout.addWidget(self.strike_spin)
 
-        self.jul_fut_spin = QDoubleSpinBox()
-        self.jul_fut_spin.setRange(1.0, 100000.0)
-        self.jul_fut_spin.setDecimals(2)
-        self.jul_fut_spin.setSingleStep(1.0)
-        self.jul_fut_spin.setValue(self.nifty_jul_fut)
-        controls_layout.addWidget(QLabel("SPX spot"))
-        controls_layout.addWidget(self.jul_fut_spin)
+        self.spot_near_spin = QDoubleSpinBox()
+        self.spot_near_spin.setRange(1.0, 100000.0)
+        self.spot_near_spin.setDecimals(2)
+        self.spot_near_spin.setSingleStep(1.0)
+        self.spot_near_spin.setValue(self.underlying_spot_near)
+        controls_layout.addWidget(QLabel("Spot (near)"))
+        controls_layout.addWidget(self.spot_near_spin)
 
-        self.aug_fut_spin = QDoubleSpinBox()
-        self.aug_fut_spin.setRange(1.0, 100000.0)
-        self.aug_fut_spin.setDecimals(2)
-        self.aug_fut_spin.setSingleStep(1.0)
-        self.aug_fut_spin.setValue(self.nifty_aug_fut)
-        controls_layout.addWidget(QLabel("far_price"))
-        controls_layout.addWidget(self.aug_fut_spin)
+        self.spot_far_spin = QDoubleSpinBox()
+        self.spot_far_spin.setRange(1.0, 100000.0)
+        self.spot_far_spin.setDecimals(2)
+        self.spot_far_spin.setSingleStep(1.0)
+        self.spot_far_spin.setValue(self.underlying_spot_far)
+        controls_layout.addWidget(QLabel("Spot (far)"))
+        controls_layout.addWidget(self.spot_far_spin)
 
-        self.short_days_spin = QDoubleSpinBox()
-        self.short_days_spin.setRange(0.001, 365.0)
-        self.short_days_spin.setDecimals(3)
-        self.short_days_spin.setSingleStep(0.5)
-        self.short_days_spin.setValue(self.short_days_t0)
-        controls_layout.addWidget(QLabel("short_days"))
-        controls_layout.addWidget(self.short_days_spin)
+        self.near_days_spin = QDoubleSpinBox()
+        self.near_days_spin.setRange(0.001, 365.0)
+        self.near_days_spin.setDecimals(3)
+        self.near_days_spin.setSingleStep(0.5)
+        self.near_days_spin.setValue(self.days_to_expiry_near_t0)
+        controls_layout.addWidget(QLabel("days_near"))
+        controls_layout.addWidget(self.near_days_spin)
 
-        self.long_days_spin = QDoubleSpinBox()
-        self.long_days_spin.setRange(0.001, 365.0)
-        self.long_days_spin.setDecimals(3)
-        self.long_days_spin.setSingleStep(0.5)
-        self.long_days_spin.setValue(self.long_days_t0)
-        controls_layout.addWidget(QLabel("long_days"))
-        controls_layout.addWidget(self.long_days_spin)
+        self.far_days_spin = QDoubleSpinBox()
+        self.far_days_spin.setRange(0.001, 365.0)
+        self.far_days_spin.setDecimals(3)
+        self.far_days_spin.setSingleStep(0.5)
+        self.far_days_spin.setValue(self.days_to_expiry_far_t0)
+        controls_layout.addWidget(QLabel("days_far"))
+        controls_layout.addWidget(self.far_days_spin)
 
         self.rate_spin = QDoubleSpinBox()
         self.rate_spin.setRange(-100.0, 100.0)
         self.rate_spin.setDecimals(2)
         self.rate_spin.setSingleStep(0.1)
-        self.rate_spin.setValue(self.interest_rate)
+        self.rate_spin.setValue(self.risk_free_rate_pct)
         controls_layout.addWidget(QLabel("rate (%)"))
         controls_layout.addWidget(self.rate_spin)
 
-        self.long_basis_spin = QDoubleSpinBox()
-        self.long_basis_spin.setRange(-1000.0, 1000.0)
-        self.long_basis_spin.setDecimals(2)
-        self.long_basis_spin.setSingleStep(1.0)
-        self.long_basis_spin.setValue(self.long_basis)
-        controls_layout.addWidget(QLabel("long_basis"))
-        controls_layout.addWidget(self.long_basis_spin)
+        self.far_basis_spin = QDoubleSpinBox()
+        self.far_basis_spin.setRange(-1000.0, 1000.0)
+        self.far_basis_spin.setDecimals(2)
+        self.far_basis_spin.setSingleStep(1.0)
+        self.far_basis_spin.setValue(self.far_basis_adjustment)
+        controls_layout.addWidget(QLabel("far_basis"))
+        controls_layout.addWidget(self.far_basis_spin)
 
         self.refresh_btn = QPushButton("Refresh SPX/VIX")
         controls_layout.addWidget(self.refresh_btn)
@@ -245,15 +245,15 @@ class CalendarSpreadInteractive(QMainWindow):
         central.setLayout(layout)
         self.setCentralWidget(central)
 
-        self.short_iv_spin.valueChanged.connect(self._on_change)
-        self.long_iv_spin.valueChanged.connect(self._on_change)
+        self.near_iv_spin.valueChanged.connect(self._on_change)
+        self.far_iv_spin.valueChanged.connect(self._on_change)
         self.strike_spin.valueChanged.connect(self._on_change)
-        self.jul_fut_spin.valueChanged.connect(self._on_change)
-        self.aug_fut_spin.valueChanged.connect(self._on_change)
-        self.short_days_spin.valueChanged.connect(self._on_change)
-        self.long_days_spin.valueChanged.connect(self._on_change)
+        self.spot_near_spin.valueChanged.connect(self._on_change)
+        self.spot_far_spin.valueChanged.connect(self._on_change)
+        self.near_days_spin.valueChanged.connect(self._on_change)
+        self.far_days_spin.valueChanged.connect(self._on_change)
         self.rate_spin.valueChanged.connect(self._on_change)
-        self.long_basis_spin.valueChanged.connect(self._on_change)
+        self.far_basis_spin.valueChanged.connect(self._on_change)
         self.refresh_btn.clicked.connect(self._refresh_market)
         self.reset_btn.clicked.connect(self._reset)
         self.save_btn.clicked.connect(self._save_png)
@@ -274,64 +274,64 @@ class CalendarSpreadInteractive(QMainWindow):
         spx = self._fetch_last("^GSPC")
         vix = self._fetch_last("^VIX")
         if spx is not None:
-            self.nifty_jul_fut = float(spx)
-            self.nifty_aug_fut = float(spx)
+            self.underlying_spot_near = float(spx)
+            self.underlying_spot_far = float(spx)
             self.strike_price = float(round(spx / 5) * 5)
         if vix is not None and vix > 0:
-            self.short_iv = float(vix)
-            self.long_iv = float(vix)
+            self.iv_near = float(vix)
+            self.iv_far = float(vix)
 
     def _refresh_market(self):
         self._init_market_defaults()
-        self.jul_fut_spin.setValue(self.nifty_jul_fut)
-        self.aug_fut_spin.setValue(self.nifty_aug_fut)
+        self.spot_near_spin.setValue(self.underlying_spot_near)
+        self.spot_far_spin.setValue(self.underlying_spot_far)
         self.strike_spin.setValue(self.strike_price)
-        self.short_iv_spin.setValue(self.short_iv)
-        self.long_iv_spin.setValue(self.long_iv)
+        self.near_iv_spin.setValue(self.iv_near)
+        self.far_iv_spin.setValue(self.iv_far)
         self._schedule_compute()
 
     def _on_change(self):
-        self.short_iv = self.short_iv_spin.value()
-        self.long_iv = self.long_iv_spin.value()
+        self.iv_near = self.near_iv_spin.value()
+        self.iv_far = self.far_iv_spin.value()
         self.strike_price = self.strike_spin.value()
-        self.nifty_jul_fut = self.jul_fut_spin.value()
-        self.nifty_aug_fut = self.aug_fut_spin.value()
-        self.short_days_t0 = self.short_days_spin.value()
-        self.long_days_t0 = self.long_days_spin.value()
-        self.short_days_t1 = 0.001
-        self.long_days_t1 = max(self.long_days_t0 - self.short_days_t1, 0.001)
-        self.interest_rate = self.rate_spin.value()
-        self.long_basis = self.long_basis_spin.value()
+        self.underlying_spot_near = self.spot_near_spin.value()
+        self.underlying_spot_far = self.spot_far_spin.value()
+        self.days_to_expiry_near_t0 = self.near_days_spin.value()
+        self.days_to_expiry_far_t0 = self.far_days_spin.value()
+        self.days_to_expiry_near_t1 = 0.001
+        self.days_to_expiry_far_t1 = max(self.days_to_expiry_far_t0 - self.days_to_expiry_near_t1, 0.001)
+        self.risk_free_rate_pct = self.rate_spin.value()
+        self.far_basis_adjustment = self.far_basis_spin.value()
         self._schedule_compute()
 
     def _reset(self):
-        self.short_iv_spin.setValue(20.0)
-        self.long_iv_spin.setValue(20.0)
+        self.near_iv_spin.setValue(20.0)
+        self.far_iv_spin.setValue(20.0)
         self.strike_spin.setValue(self.strike_price)
-        self.jul_fut_spin.setValue(self.nifty_jul_fut)
-        self.aug_fut_spin.setValue(self.nifty_aug_fut)
-        self.short_days_spin.setValue(30.0)
-        self.long_days_spin.setValue(60.0)
+        self.spot_near_spin.setValue(self.underlying_spot_near)
+        self.spot_far_spin.setValue(self.underlying_spot_far)
+        self.near_days_spin.setValue(30.0)
+        self.far_days_spin.setValue(60.0)
         self.rate_spin.setValue(0.0)
-        self.long_basis_spin.setValue(0.0)
+        self.far_basis_spin.setValue(0.0)
 
     def _save_png(self):
         self.figure.savefig("calendar_spread_interactive.png", dpi=300, bbox_inches="tight")
 
     def _export_csv(self):
-        if hasattr(self, "df"):
-            self.df.to_csv("calendar_spread_interactive_data.csv", index=False)
+        if hasattr(self, "results_df"):
+            self.results_df.to_csv("calendar_spread_interactive_data.csv", index=False)
 
     def _compute_setup_cost(self):
-        jul_t0 = mibian.BS(
-            [self.nifty_jul_fut, self.strike_price, self.interest_rate, self.short_days_t0],
-            volatility=self.short_iv,
+        near_t0 = mibian.BS(
+            [self.underlying_spot_near, self.strike_price, self.risk_free_rate_pct, self.days_to_expiry_near_t0],
+            volatility=self.iv_near,
         ).callPrice
-        aug_t0 = mibian.BS(
-            [self.nifty_aug_fut, self.strike_price, self.interest_rate, self.long_days_t0],
-            volatility=self.long_iv,
+        far_t0 = mibian.BS(
+            [self.underlying_spot_far, self.strike_price, self.risk_free_rate_pct, self.days_to_expiry_far_t0],
+            volatility=self.iv_far,
         ).callPrice
-        return aug_t0 - jul_t0
+        return far_t0 - near_t0
 
     def _schedule_compute(self):
         self._compute_seq += 1
@@ -339,17 +339,17 @@ class CalendarSpreadInteractive(QMainWindow):
 
     def _start_compute(self):
         params = {
-            "short_iv": self.short_iv,
-            "long_iv": self.long_iv,
+            "iv_near": self.iv_near,
+            "iv_far": self.iv_far,
             "strike_price": self.strike_price,
-            "nifty_jul_fut": self.nifty_jul_fut,
-            "nifty_aug_fut": self.nifty_aug_fut,
-            "short_days_t0": self.short_days_t0,
-            "long_days_t0": self.long_days_t0,
-            "short_days_t1": self.short_days_t1,
-            "long_days_t1": self.long_days_t1,
-            "interest_rate": self.interest_rate,
-            "long_basis": self.long_basis,
+            "underlying_spot_near": self.underlying_spot_near,
+            "underlying_spot_far": self.underlying_spot_far,
+            "days_to_expiry_near_t0": self.days_to_expiry_near_t0,
+            "days_to_expiry_far_t0": self.days_to_expiry_far_t0,
+            "days_to_expiry_near_t1": self.days_to_expiry_near_t1,
+            "days_to_expiry_far_t1": self.days_to_expiry_far_t1,
+            "risk_free_rate_pct": self.risk_free_rate_pct,
+            "far_basis_adjustment": self.far_basis_adjustment,
         }
         worker = _ComputeWorker(self._compute_seq, params)
         worker.signals.result.connect(self._handle_result)
@@ -358,23 +358,23 @@ class CalendarSpreadInteractive(QMainWindow):
     def _handle_result(self, result):
         if result.get("seq") != self._compute_seq:
             return
-        self.df = result["df"]
+        self.results_df = result["df"]
         self.metrics_label.setText(result["metrics_text"])
         self.figure.clear()
         ax1 = self.figure.add_subplot(2, 1, 1)
         ax1.axhline(y=0, color="black", linestyle="--", alpha=0.5)
         ax1.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
-        ax1.plot(result["sT"], result["payoff"], linewidth=2, label="Calendar Payoff")
+        ax1.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
         ax1.set_ylabel("Payoff")
-        ax1.set_xlabel("Nifty Price")
+        ax1.set_xlabel("Underlying Price")
         ax1.legend()
         ax1.grid(True, alpha=0.3)
 
         ax2 = self.figure.add_subplot(2, 1, 2)
-        ax2.plot(result["sT"], result["aug_prices"], label="Long Call Value", linewidth=2)
-        ax2.plot(result["sT"], result["jul_prices"], label="Short Call Value", linewidth=2)
+        ax2.plot(result["underlying_prices"], result["far_call_values"], label="Long Call Value", linewidth=2)
+        ax2.plot(result["underlying_prices"], result["near_call_values"], label="Short Call Value", linewidth=2)
         ax2.set_ylabel("Option Value")
-        ax2.set_xlabel("Nifty Price")
+        ax2.set_xlabel("Underlying Price")
         ax2.legend()
         ax2.grid(True, alpha=0.3)
         self.figure.tight_layout()
