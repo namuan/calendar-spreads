@@ -116,6 +116,59 @@ class _ComputeWorker(QRunnable):
                 "df": df,
                 "metrics_text": " | ".join(metrics),
             }
+
+            spot_up_near = float(p["underlying_spot_near"] * 1.01)
+            spot_up_far = float(p["underlying_spot_far"] * 1.01)
+            spot_down_near = float(p["underlying_spot_near"] * 0.99)
+            spot_down_far = float(p["underlying_spot_far"] * 0.99)
+
+            ivn_up = max(float(p["iv_near"] - 3.0), 1.0)
+            ivf_up = max(float(p["iv_far"] - 3.0), 1.0)
+            ivn_down = float(p["iv_near"] + 3.0)
+            ivf_down = float(p["iv_far"] + 3.0)
+
+            up_prices = np.arange(0.92 * spot_up_near, 1.1 * spot_up_far, 1.0)
+            down_prices = np.arange(0.92 * spot_down_near, 1.1 * spot_down_far, 1.0)
+
+            near_vals_up = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_up,
+                ).callPrice
+                for s in up_prices
+            ]
+            far_vals_up = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_up,
+                ).callPrice
+                for s in up_prices
+            ]
+
+            near_vals_down = [
+                mibian.BS(
+                    [float(s), p["strike_price_near"], p["risk_free_rate_pct"], p["days_to_expiry_near_t1"]],
+                    volatility=ivn_down,
+                ).callPrice
+                for s in down_prices
+            ]
+            far_vals_down = [
+                mibian.BS(
+                    [float(s + p["far_basis_adjustment"]), p["strike_price_far"], p["risk_free_rate_pct"], p["days_to_expiry_far_t1"]],
+                    volatility=ivf_down,
+                ).callPrice
+                for s in down_prices
+            ]
+
+            payoff_up = np.array(far_vals_up) - np.array(near_vals_up) - setup_cost
+            payoff_down = np.array(far_vals_down) - np.array(near_vals_down) - setup_cost
+
+            result["scenario_up_prices"] = up_prices
+            result["scenario_up_payoff"] = payoff_up
+            result["scenario_up_spot"] = spot_up_near
+            result["scenario_down_prices"] = down_prices
+            result["scenario_down_payoff"] = payoff_down
+            result["scenario_down_spot"] = spot_down_near
             self.signals.result.emit(result)
         except Exception as e:
             self.signals.error.emit(str(e))
@@ -359,17 +412,44 @@ class CalendarSpreadInteractive(QMainWindow):
         self.results_df = result["df"]
         self.metrics_label.setText(result["metrics_text"])
         self.figure.clear()
-        ax = self.figure.add_subplot(1, 1, 1)
-        ax.axhline(y=0, color="black", linestyle="--", alpha=0.5)
-        ax.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
-        ax.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
-        ax.axvline(x=self.underlying_spot_near, color="blue", linestyle=":", alpha=0.7, label="Spot")
-        ax.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
-        ax.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
-        ax.set_ylabel("Payoff")
-        ax.set_xlabel("Underlying Price")
-        ax.legend()
-        ax.grid(True, alpha=0.3)
+        ax1 = self.figure.add_subplot(3, 1, 1)
+        ax1.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax1.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax1.plot(result["underlying_prices"], result["payoff"], linewidth=2, label="Calendar Payoff")
+        ax1.axvline(x=self.underlying_spot_near, color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax1.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax1.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax1.set_title("Baseline")
+        ax1.set_ylabel("Payoff")
+        ax1.set_xlabel("Underlying Price")
+        ax1.legend()
+        ax1.grid(True, alpha=0.3)
+
+        ax2 = self.figure.add_subplot(3, 1, 2)
+        ax2.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax2.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax2.plot(result.get("scenario_up_prices", []), result.get("scenario_up_payoff", []), linewidth=2, label="Calendar Payoff")
+        ax2.axvline(x=result.get("scenario_up_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax2.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax2.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax2.set_title("Up 1% | VIX -3% (near & far)")
+        ax2.set_ylabel("Payoff")
+        ax2.set_xlabel("Underlying Price")
+        ax2.legend()
+        ax2.grid(True, alpha=0.3)
+
+        ax3 = self.figure.add_subplot(3, 1, 3)
+        ax3.axhline(y=0, color="black", linestyle="--", alpha=0.5)
+        ax3.axhline(y=-result["setup_cost"], color="red", linestyle="--", alpha=0.7)
+        ax3.plot(result.get("scenario_down_prices", []), result.get("scenario_down_payoff", []), linewidth=2, label="Calendar Payoff")
+        ax3.axvline(x=result.get("scenario_down_spot", self.underlying_spot_near), color="blue", linestyle=":", alpha=0.7, label="Spot")
+        ax3.axvline(x=self.strike_price_near, color="green", linestyle="--", alpha=0.6, label="Near Strike")
+        ax3.axvline(x=self.strike_price_far, color="purple", linestyle="--", alpha=0.6, label="Far Strike")
+        ax3.set_title("Down 1% | VIX +3% (near & far)")
+        ax3.set_ylabel("Payoff")
+        ax3.set_xlabel("Underlying Price")
+        ax3.legend()
+        ax3.grid(True, alpha=0.3)
         self.figure.tight_layout()
         self.canvas.draw_idle()
 
