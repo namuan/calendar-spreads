@@ -47,18 +47,26 @@ class ExpiryDateRuler(QWidget):
     near_expiry_cleared = pyqtSignal()
     far_expiry_cleared = pyqtSignal()
 
-    MARKER_RADIUS: int = 8
-    MARKER_SPACING: int = 80  # Fixed spacing between markers (expanded)
+    MARKER_RADIUS: int = 12
+    MARKER_SPACING: int = 40  # Fixed spacing between markers
     MARKER_SPACING_MAX: int = 120
     HOVER_ANIM_INTERVAL_MS: int = 16
     HOVER_ANIM_STEP: float = 0.15
     SCROLL_STEP: int = 40  # Pixels to scroll per wheel tick
+
+    # Layout constants for two-row display
+    MONTH_HEADER_HEIGHT: int = 24
+    DAY_ROW_HEIGHT: int = 28
+    MONTH_HEADER_Y: int = 4
+    DAY_ROW_Y: int = 32
 
     NEAR_COLOR: QColor = QColor(100, 150, 255)
     FAR_COLOR: QColor = QColor(255, 150, 100)
     UNSELECTED_COLOR: QColor = QColor(200, 200, 200)
     HOVER_COLOR: QColor = QColor(150, 150, 150)
     ERROR_COLOR: QColor = QColor(180, 60, 60)
+    MONTH_HEADER_BG: QColor = QColor(230, 230, 230)
+    MONTH_HEADER_TEXT: QColor = QColor(80, 80, 80)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -76,7 +84,7 @@ class ExpiryDateRuler(QWidget):
         self._hover_timer = QTimer(self)
         self._hover_timer.setInterval(int(self.HOVER_ANIM_INTERVAL_MS))
         self._hover_timer.timeout.connect(self._on_hover_tick)  # type: ignore[reportUnknownMemberType,reportCallIssue]
-        self.setMinimumHeight(60)
+        self.setMinimumHeight(56)  # Two rows: month header + day numbers
         # Keep references to worker/thread to prevent garbage collection
         self._current_worker: ExpiryDateRuler._ExpiryDatesWorker | None = None
         self._current_thread: QThread | None = None
@@ -86,11 +94,11 @@ class ExpiryDateRuler(QWidget):
 
     @override
     def sizeHint(self) -> QSize:
-        return QSize(400, 60)
+        return QSize(400, 56)
 
     @override
     def minimumSizeHint(self) -> QSize:
-        return QSize(200, 48)
+        return QSize(200, 56)
 
     class _ExpiryDatesWorker(QObject):
         dates_ready = pyqtSignal(object)
@@ -148,46 +156,75 @@ class ExpiryDateRuler(QWidget):
                 _log.info("[Worker] error_occurred signal emitted")
 
     def _draw_marker(self, painter: QPainter, marker: DateMarker) -> None:
+        """Draw selection background for the day number."""
+        # Selection is now drawn as part of _draw_label
+
+    def _draw_label(self, painter: QPainter, marker: DateMarker) -> None:
+        """Draw just the day number with selection highlighting."""
+        font = painter.font()
+        font.setPointSize(10)
+        font.setBold(False)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+
+        # Show just the day number (e.g., "01", "15", "30")
+        day_text = marker.label
+        text_width = fm.horizontalAdvance(day_text)
+        text_height = fm.height()
+
+        # Calculate text position
+        x = int(marker.position.x() - text_width // 2)
+        y = int(self.DAY_ROW_Y + fm.ascent())
+
+        # Draw selection background if selected
         if marker.state is MarkerState.NEAR_SELECTED:
-            color = self.NEAR_COLOR
+            # Draw rounded rectangle background for near selection
+            bg_rect = QRect(
+                int(marker.position.x() - self.MARKER_RADIUS),
+                int(self.DAY_ROW_Y - 2),
+                int(self.MARKER_RADIUS * 2),
+                int(text_height + 4),
+            )
             painter.setPen(QPen(Qt.PenStyle.NoPen))
-            painter.setBrush(QBrush(color))
-            painter.drawEllipse(marker.rect)
-            return
-        if marker.state is MarkerState.FAR_SELECTED:
-            color = self.FAR_COLOR
+            painter.setBrush(QBrush(self.NEAR_COLOR))
+            painter.drawRoundedRect(bg_rect, 4, 4)
+            painter.setPen(QPen(QColor(255, 255, 255)))  # White text on colored bg
+        elif marker.state is MarkerState.FAR_SELECTED:
+            # Draw rounded rectangle background for far selection
+            bg_rect = QRect(
+                int(marker.position.x() - self.MARKER_RADIUS),
+                int(self.DAY_ROW_Y - 2),
+                int(self.MARKER_RADIUS * 2),
+                int(text_height + 4),
+            )
             painter.setPen(QPen(Qt.PenStyle.NoPen))
-            painter.setBrush(QBrush(color))
-            painter.drawEllipse(marker.rect)
-            return
-        if marker.state is MarkerState.HOVER:
+            painter.setBrush(QBrush(self.FAR_COLOR))
+            painter.drawRoundedRect(bg_rect, 4, 4)
+            painter.setPen(QPen(QColor(255, 255, 255)))  # White text on colored bg
+        elif marker.state is MarkerState.HOVER:
             alpha = float(self._hover_alpha.get(marker.date, 0.0))
             if alpha > 0.0:
-                color = QColor(
+                bg_color = QColor(
                     self.HOVER_COLOR.red(),
                     self.HOVER_COLOR.green(),
                     self.HOVER_COLOR.blue(),
                     int(255 * max(0.0, min(alpha, 1.0))),
                 )
+                bg_rect = QRect(
+                    int(marker.position.x() - self.MARKER_RADIUS),
+                    int(self.DAY_ROW_Y - 2),
+                    int(self.MARKER_RADIUS * 2),
+                    int(text_height + 4),
+                )
                 painter.setPen(QPen(Qt.PenStyle.NoPen))
-                painter.setBrush(QBrush(color))
-                painter.drawEllipse(marker.rect)
-                return
-        color = self.UNSELECTED_COLOR
-        painter.setPen(QPen(color, 2))
-        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
-        painter.drawEllipse(marker.rect)
+                painter.setBrush(QBrush(bg_color))
+                painter.drawRoundedRect(bg_rect, 4, 4)
+            painter.setPen(QPen(QColor(60, 60, 60)))
+        else:
+            painter.setPen(QPen(QColor(60, 60, 60)))
 
-    def _draw_label(self, painter: QPainter, marker: DateMarker) -> None:
-        font = painter.font()
-        font.setPointSize(9)
-        painter.setFont(font)
-        fm = painter.fontMetrics()
-        text_width = fm.horizontalAdvance(marker.label)
-        x = int(marker.position.x() - text_width // 2)
-        y = int(marker.position.y() + self.MARKER_RADIUS + 4 + fm.ascent())
-        painter.setPen(QPen(QColor(0, 0, 0)))
-        painter.drawText(x, y, marker.label)
+        painter.drawText(x, y, day_text)
+        painter.drawText(x, y, day_text)
 
     def _draw_scroll_indicators(self, painter: QPainter) -> None:
         """Draw fade gradients and arrows to indicate scrollable content."""
@@ -212,12 +249,97 @@ class ExpiryDateRuler(QWidget):
             painter.drawLine(arrow_x - 6, arrow_y - 6, arrow_x, arrow_y)
             painter.drawLine(arrow_x, arrow_y, arrow_x - 6, arrow_y + 6)
 
+    def _get_month_spans(self) -> list[tuple[str, int, int]]:
+        """Calculate month header spans based on visible markers.
+
+        Returns list of (month_name, start_x, end_x) tuples.
+        """
+        if not self.expiry_dates or not self.markers:
+            return []
+
+        month_spans: list[tuple[str, int, int]] = []
+        current_month: str | None = None
+        start_x: int = 0
+        end_x: int = 0
+
+        for date in self.expiry_dates:
+            marker = self.markers.get(date)
+            if not marker:
+                continue
+
+            month_name = date.strftime("%b")
+            x = marker.position.x()
+
+            if current_month is None:
+                current_month = month_name
+                start_x = x
+                end_x = x
+            elif month_name != current_month:
+                # Save previous month span
+                month_spans.append((current_month, start_x, end_x))
+                # Start new month
+                current_month = month_name
+                start_x = x
+                end_x = x
+            else:
+                end_x = x
+
+        # Don't forget the last month
+        if current_month is not None:
+            month_spans.append((current_month, start_x, end_x))
+
+        return month_spans
+
+    def _draw_month_headers(self, painter: QPainter) -> None:
+        """Draw month header row with rounded rectangles."""
+        month_spans = self._get_month_spans()
+
+        font = painter.font()
+        font.setPointSize(10)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+
+        padding = self.MARKER_SPACING // 2
+
+        for month_name, start_x, end_x in month_spans:
+            # Calculate header rectangle bounds
+            rect_x = start_x - padding
+            rect_width = (end_x - start_x) + padding * 2
+
+            # Skip if completely outside visible area
+            if rect_x + rect_width < 0 or rect_x > self.width():
+                continue
+
+            rect = QRect(
+                int(rect_x),
+                int(self.MONTH_HEADER_Y),
+                int(rect_width),
+                int(self.MONTH_HEADER_HEIGHT - 2),
+            )
+
+            # Draw rounded rectangle background
+            painter.setPen(QPen(Qt.PenStyle.NoPen))
+            painter.setBrush(QBrush(self.MONTH_HEADER_BG))
+            painter.drawRoundedRect(rect, 6, 6)
+
+            # Draw month name centered in the rectangle
+            text_width = fm.horizontalAdvance(month_name)
+            text_x = rect.x() + (rect.width() - text_width) // 2
+            text_y = rect.y() + (rect.height() + fm.ascent() - fm.descent()) // 2
+
+            painter.setPen(QPen(self.MONTH_HEADER_TEXT))
+            painter.drawText(int(text_x), int(text_y), month_name)
+
     @override
     def paintEvent(self, a0: QPaintEvent | None) -> None:
         super().paintEvent(a0)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, on=True)
         self.calculate_marker_positions()
+
+        # Draw month headers first (background layer)
+        if self.expiry_dates and not self._is_loading:
+            self._draw_month_headers(painter)
 
         # Only draw markers that are visible (with some margin)
         margin = 50
@@ -228,7 +350,6 @@ class ExpiryDateRuler(QWidget):
             # Skip markers outside visible area
             if m.position.x() < -margin or m.position.x() > self.width() + margin:
                 continue
-            self._draw_marker(painter, m)
             self._draw_label(painter, m)
 
         if self._is_loading:
@@ -399,7 +520,7 @@ class ExpiryDateRuler(QWidget):
             self._content_width = 0
             return
         padding = 40  # Padding on left and right edges
-        y = 30
+        y = self.DAY_ROW_Y  # Position for day number row
         n = len(self.expiry_dates)
 
         # Use fixed spacing between markers
@@ -416,7 +537,8 @@ class ExpiryDateRuler(QWidget):
             pos = QPoint(int(x), int(y))
             r = int(self.MARKER_RADIUS)
             rect = QRect(pos.x() - r, pos.y() - r, r * 2, r * 2)
-            label = date.strftime("%b %d")
+            # Use just day number as label (e.g., "01", "15", "30")
+            label = date.strftime("%d")
             dte = self.calculate_dte(date)
 
             # Determine state based on current selections
