@@ -9,6 +9,7 @@ state, visual constants, and constructor.
 from __future__ import annotations
 
 from datetime import datetime as _dt
+from time import monotonic
 from typing import TYPE_CHECKING, Protocol, cast, no_type_check, override
 
 from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, pyqtSignal
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from PyQt6.QtCore import QEvent
-    from PyQt6.QtGui import QMouseEvent, QPaintEvent
+    from PyQt6.QtGui import QMouseEvent, QPaintEvent, QResizeEvent
 
 
 class _ExpiryFetcherProto(Protocol):
@@ -47,6 +48,7 @@ class ExpiryDateRuler(QWidget):
     FAR_COLOR: QColor = QColor(255, 150, 100)
     UNSELECTED_COLOR: QColor = QColor(200, 200, 200)
     HOVER_COLOR: QColor = QColor(150, 150, 150)
+    ERROR_COLOR: QColor = QColor(180, 60, 60)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -56,6 +58,9 @@ class ExpiryDateRuler(QWidget):
         self.markers: dict[datetime, DateMarker] = {}
         self.hover_date: datetime | None = None
         self._is_loading: bool = False
+        self._last_error_text: str | None = None
+        self.CLICK_DEBOUNCE_MS: int = 150
+        self._last_click_time: float = 0.0
         self.setMouseTracking(True)
 
     class _ExpiryDatesWorker(QObject):
@@ -120,10 +125,6 @@ class ExpiryDateRuler(QWidget):
         left = 20
         right = max(self.width() - 20, left)
         y = 30
-        if self.expiry_dates:
-            first = self.markers.get(self.expiry_dates[0])
-            if first:
-                y = int(first.position.y())
         painter.setPen(QPen(self.UNSELECTED_COLOR, 1))
         painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         painter.drawLine(left, y, right, y)
@@ -139,23 +140,57 @@ class ExpiryDateRuler(QWidget):
             painter.setBrush(QBrush(QColor(240, 240, 240, 180)))
             painter.drawRect(0, 0, self.width(), self.height())
             painter.setPen(QPen(QColor(80, 80, 80)))
-            f = painter.font()
-            f.setPointSize(10)
-            painter.setFont(f)
-            text = "Loading expiry dates..."
+            font = painter.font()
+            font.setPointSize(10)
+            painter.setFont(font)
             fm = painter.fontMetrics()
-            tw = fm.horizontalAdvance(text)
-            th = fm.height()
-            x = max((self.width() - tw) // 2, 0)
-            y = max((self.height() + th) // 2, 0)
-            painter.drawText(x, y, text)
+            painter.drawText(
+                max(
+                    (self.width() - fm.horizontalAdvance("Loading expiry dates..."))
+                    // 2,
+                    0,
+                ),
+                max((self.height() + fm.height()) // 2, 0),
+                "Loading expiry dates...",
+            )
+        elif not self.expiry_dates:
+            painter.setPen(QPen(self.ERROR_COLOR))
+            font2 = painter.font()
+            font2.setPointSize(10)
+            painter.setFont(font2)
+            fm = painter.fontMetrics()
+            painter.drawText(
+                max(
+                    (
+                        self.width()
+                        - fm.horizontalAdvance(
+                            self._last_error_text or "No expiry dates available"
+                        )
+                    )
+                    // 2,
+                    0,
+                ),
+                max((self.height() + fm.height()) // 2, 0),
+                self._last_error_text or "No expiry dates available",
+            )
 
     def fetch_expiry_dates(self) -> None:
-        fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
-        dates = fetcher_typed.fetch_expiry_dates(min_days=90)
-        self.expiry_dates = dates
-        self.calculate_marker_positions()
-        self.update()
+        try:
+            fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
+            dates = fetcher_typed.fetch_expiry_dates(min_days=90)
+            if not dates:
+                self._set_error("No expiry dates available")
+                self.refresh_error.emit("No expiry dates available")
+                self.expiry_dates = []
+            else:
+                self._clear_error()
+                self.expiry_dates = dates
+            self.calculate_marker_positions()
+            self.update()
+        except DataFetchError as exc:
+            self._set_error(str(exc))
+            self.refresh_error.emit(str(exc))
+            self.update()
 
     def _restore_selections(
         self,
@@ -207,11 +242,13 @@ class ExpiryDateRuler(QWidget):
                 self._restore_selections(prev_near, prev_far)
                 self.update()
             else:
+                self._set_error("No expiry dates available")
                 self.refresh_error.emit("No expiry dates available")
             thread.quit()
 
         def on_error(msg: str) -> None:
             self._is_loading = False
+            self._set_error(msg)
             self.refresh_error.emit(msg)
             self.update()
             thread.quit()
@@ -271,9 +308,9 @@ class ExpiryDateRuler(QWidget):
         if nd is None:
             return True
         if date <= nd:
-            self.selection_error.emit(
-                "Far dated expiry must be later than near dated expiry"
-            )
+            msg = "Far dated expiry must be later than near dated expiry"
+            self._set_error(msg)
+            self.selection_error.emit(msg)
             return False
         return True
 
@@ -286,6 +323,10 @@ class ExpiryDateRuler(QWidget):
         if a0.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(a0)
             return
+        now = monotonic()
+        if (now - self._last_click_time) * 1000.0 < float(self.CLICK_DEBOUNCE_MS):
+            return
+        self._last_click_time = now
         pos = a0.position().toPoint()
         date = self.get_marker_at_position(pos)
         if date is None:
@@ -349,6 +390,12 @@ class ExpiryDateRuler(QWidget):
         if self._clear_hover():
             self.update()
         super().leaveEvent(a0)
+
+    @override
+    def resizeEvent(self, a0: QResizeEvent | None) -> None:
+        self.calculate_marker_positions()
+        self.update()
+        super().resizeEvent(a0)
 
     def deselect_date(self, date: datetime) -> None:
         marker = self.markers.get(date)
@@ -422,3 +469,9 @@ class ExpiryDateRuler(QWidget):
             return
         if changed:
             self.update()
+
+    def _set_error(self, msg: str) -> None:
+        self._last_error_text = str(msg) if msg else None
+
+    def _clear_error(self) -> None:
+        self._last_error_text = None

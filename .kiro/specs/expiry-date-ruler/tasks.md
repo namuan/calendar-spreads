@@ -124,7 +124,7 @@
   - Ensure refresh happens on background thread to avoid UI blocking
   - _Requirements: 6.1_
 
-- [-] 16. Add error handling and edge cases
+- [x] 16. Add error handling and edge cases
   - Handle empty expiry dates list gracefully
   - Handle widget resize events by recalculating marker positions
   - Add debouncing for rapid clicks
@@ -132,7 +132,7 @@
   - Display appropriate error messages for all error conditions
   - _Requirements: 1.2, 6.5_
 
-- [ ] 17. Implement responsive layout and visual polish
+- [-] 17. Implement responsive layout and visual polish
   - Implement resizeEvent to recalculate marker positions on window resize
   - Ensure minimum and maximum marker spacing constraints
   - Add smooth hover effects
