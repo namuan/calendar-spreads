@@ -70,7 +70,7 @@
   - Handle exceptions and emit error signals
   - _Requirements: 2.5, 3.6_
 
-- [ ] 10. Implement pluggable pricing model interface
+- [x] 10. Implement pluggable pricing model interface
   - Create src/pricing/pricing_model.py
   - Define PricingModel abstract base class with calculate_option_price method
   - Define get_model_name abstract method
