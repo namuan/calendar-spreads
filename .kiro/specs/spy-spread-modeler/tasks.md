@@ -61,7 +61,7 @@
   - Add error handling for connection failures and missing data
   - _Requirements: 2.1, 2.2, 3.1, 3.2, 3.3, 3.4_
 
-- [ ] 9. Implement data worker for background operations
+- [x] 9. Implement data worker for background operations
   - Create src/workers/data_worker.py
   - Implement DataWorker as QObject with signals (data_ready, error_occurred, progress_update)
   - Implement run method to fetch market data and options data
