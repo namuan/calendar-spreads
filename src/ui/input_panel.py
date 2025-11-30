@@ -53,7 +53,8 @@ class InputPanel(QWidget):
         near_layout = QHBoxLayout()
         near_layout.addWidget(QLabel("Near DTE:"))
         self.near_dte_input = QSpinBox()
-        self.near_dte_input.setMinimum(1)
+        self.near_dte_input.setMinimum(0)
+        self.near_dte_input.setSpecialValueText("")
         self.near_dte_input.setMaximum(365)
         self.near_dte_input.setValue(30)
         self.near_dte_input.setToolTip(
@@ -79,7 +80,8 @@ class InputPanel(QWidget):
         far_layout = QHBoxLayout()
         far_layout.addWidget(QLabel("Far DTE:"))
         self.far_dte_input = QSpinBox()
-        self.far_dte_input.setMinimum(1)
+        self.far_dte_input.setMinimum(0)
+        self.far_dte_input.setSpecialValueText("")
         self.far_dte_input.setMaximum(730)
         self.far_dte_input.setValue(60)
         self.far_dte_input.setToolTip(
@@ -248,9 +250,9 @@ class InputPanel(QWidget):
         self._validate_inputs()
 
     def clear_near_dte(self) -> None:
-        self.near_dte_input.setValue(self.near_dte_input.minimum())
+        self.near_dte_input.setValue(0)
         self._validate_inputs()
 
     def clear_far_dte(self) -> None:
-        self.far_dte_input.setValue(self.far_dte_input.minimum())
+        self.far_dte_input.setValue(0)
         self._validate_inputs()

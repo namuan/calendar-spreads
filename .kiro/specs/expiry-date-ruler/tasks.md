@@ -91,7 +91,7 @@
   - Trigger repaint after deselection
   - _Requirements: 3.5, 3.6_
 
-- [-] 12. Update input panel with setter methods
+- [x] 12. Update input panel with setter methods
   - Modify src/ui/input_panel.py
   - Add set_near_dte method to programmatically set near DTE value
   - Add set_far_dte method to programmatically set far DTE value
@@ -99,7 +99,7 @@
   - Add clear_far_dte method to clear far DTE input field
   - _Requirements: 2.4, 2.6, 3.6_
 
-- [ ] 13. Integrate ruler into main window
+- [-] 13. Integrate ruler into main window
   - Modify src/ui/main_window.py
   - Create ExpiryDateRuler instance in setup_ui method
   - Add ruler to main layout at position 0 (top of window)
