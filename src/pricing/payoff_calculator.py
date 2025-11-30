@@ -82,6 +82,64 @@ def calculate_payoff_at_near_expiry(
         raise PricingError("Failed to compute near-expiry payoff") from exc
 
 
+def calculate_payoff_at_intermediate_time(
+    spy_prices: np.ndarray,
+    params: SpreadParams,
+    options: OptionsData,
+    engine: OptionsPricingEngine,
+    *,
+    risk_free_rate: float = 0.0,
+) -> np.ndarray:
+    try:
+        t = float(params.near_dte) * 0.5
+        t = max(min(t, float(params.near_dte)), 0.0)
+
+        far_tau_years = max((float(params.far_dte) - t) / 365.0, 0.0)
+        near_tau_years = max((float(params.near_dte) - t) / 365.0, 0.0)
+
+        far_vol = float(options.far_option.implied_volatility)
+        near_vol = float(options.near_option.implied_volatility)
+        far_type = options.far_option.option_type
+        near_type = options.near_option.option_type
+        far_strike = float(options.far_option.strike)
+        near_strike = float(options.near_option.strike)
+
+        net_debit = _mid_price(
+            options.far_option.bid, options.far_option.ask
+        ) - _mid_price(options.near_option.bid, options.near_option.ask)
+
+        pl = np.empty_like(spy_prices, dtype=float)
+        spy_list: list[float] = cast("list[float]", spy_prices.astype(float).tolist())
+        for i, s in enumerate(spy_list):
+            pl[i] = (
+                engine.calculate_option_price(
+                    OptionPricingInput(
+                        spot_price=s,
+                        strike=far_strike,
+                        time_to_maturity=far_tau_years,
+                        risk_free_rate=float(risk_free_rate),
+                        volatility=far_vol,
+                        option_type=cast("Literal['call','put']", far_type),
+                    )
+                )
+                - engine.calculate_option_price(
+                    OptionPricingInput(
+                        spot_price=s,
+                        strike=near_strike,
+                        time_to_maturity=near_tau_years,
+                        risk_free_rate=float(risk_free_rate),
+                        volatility=near_vol,
+                        option_type=cast("Literal['call','put']", near_type),
+                    )
+                )
+                - net_debit
+            )
+
+        return pl
+    except Exception as exc:
+        raise PricingError("Failed to compute intermediate-time payoff") from exc
+
+
 def generate_payoff_data(
     market: MarketData,
     params: SpreadParams,
@@ -113,15 +171,82 @@ def generate_payoff_data(
         label="Near Expiry",
     )
 
+    mid_curve_vals = calculate_payoff_at_intermediate_time(
+        spy_prices,
+        params,
+        options,
+        engine,
+        risk_free_rate=risk_free_rate,
+    )
+    mid_curve = PayoffCurve(
+        spy_prices=spy_prices,
+        profit_loss=mid_curve_vals,
+        label="Midway",
+    )
+
+    def _compute_fraction(f: float) -> np.ndarray:
+        t = float(params.near_dte) * f
+        far_tau_years = max((float(params.far_dte) - t) / 365.0, 0.0)
+        near_tau_years = max((float(params.near_dte) - t) / 365.0, 0.0)
+        far_vol = float(options.far_option.implied_volatility)
+        near_vol = float(options.near_option.implied_volatility)
+        far_type = options.far_option.option_type
+        near_type = options.near_option.option_type
+        far_strike = float(options.far_option.strike)
+        near_strike = float(options.near_option.strike)
+        net_debit = _mid_price(
+            options.far_option.bid, options.far_option.ask
+        ) - _mid_price(options.near_option.bid, options.near_option.ask)
+        pl = np.empty_like(spy_prices, dtype=float)
+        spy_list: list[float] = spy_prices.astype(float).tolist()  # type: ignore[assignment]
+        for i, s in enumerate(spy_list):
+            far_price = engine.calculate_option_price(
+                OptionPricingInput(
+                    spot_price=float(s),
+                    strike=far_strike,
+                    time_to_maturity=far_tau_years,
+                    risk_free_rate=float(risk_free_rate),
+                    volatility=far_vol,
+                    option_type=far_type,  # type: ignore[arg-type]
+                )
+            )
+            near_price = engine.calculate_option_price(
+                OptionPricingInput(
+                    spot_price=float(s),
+                    strike=near_strike,
+                    time_to_maturity=near_tau_years,
+                    risk_free_rate=float(risk_free_rate),
+                    volatility=near_vol,
+                    option_type=near_type,  # type: ignore[arg-type]
+                )
+            )
+            pl[i] = far_price - near_price - net_debit
+        return pl
+
+    q25_curve = PayoffCurve(
+        spy_prices=spy_prices,
+        profit_loss=_compute_fraction(0.25),
+        label="25%",
+    )
+    q75_curve = PayoffCurve(
+        spy_prices=spy_prices,
+        profit_loss=_compute_fraction(0.75),
+        label="75%",
+    )
+
     return PayoffData(
         t0_payoff=t0_curve,
         near_expiry_payoff=near_curve,
+        midway_payoff=mid_curve,
+        quarter_payoff=q25_curve,
+        three_quarters_payoff=q75_curve,
         current_spy_price=center,
     )
 
 
 __all__ = [
     "PricingError",
+    "calculate_payoff_at_intermediate_time",
     "calculate_payoff_at_near_expiry",
     "calculate_payoff_at_t0",
     "generate_payoff_data",

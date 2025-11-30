@@ -60,6 +60,9 @@ class ChartDisplayPanel(QWidget):
         styles: dict[str, CurveStyle] = {
             "T0": {"color": "#1f77b4", "linestyle": "-", "linewidth": 2.0},
             "Near Expiry": {"color": "#ff7f0e", "linestyle": "--", "linewidth": 2.0},
+            "Midway": {"color": "#9467bd", "linestyle": "-.", "linewidth": 2.0},
+            "25%": {"color": "#2ca02c", "linestyle": ":", "linewidth": 2.0},
+            "75%": {"color": "#d62728", "linestyle": "-", "linewidth": 2.0},
         }
 
         def _plot_curve(curve: PayoffCurve) -> None:
@@ -77,6 +80,9 @@ class ChartDisplayPanel(QWidget):
             )
 
         _plot_curve(payoff_data.t0_payoff)
+        _plot_curve(payoff_data.midway_payoff)
+        _plot_curve(payoff_data.quarter_payoff)
+        _plot_curve(payoff_data.three_quarters_payoff)
         _plot_curve(payoff_data.near_expiry_payoff)
 
         self.ax.axvline(  # type: ignore[reportUnknownMemberType]

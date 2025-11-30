@@ -103,11 +103,17 @@ class PayoffData:
     Attributes:
         t0_payoff: Payoff curve at trade inception (T0)
         near_expiry_payoff: Payoff curve at near dated option expiry
+        midway_payoff: Payoff curve halfway to near expiry
+        quarter_payoff: Payoff curve at 25% to near expiry
+        three_quarters_payoff: Payoff curve at 75% to near expiry
         current_spy_price: Current SPY price for reference marker
     """
 
     t0_payoff: PayoffCurve
     near_expiry_payoff: PayoffCurve
+    midway_payoff: PayoffCurve
+    quarter_payoff: PayoffCurve
+    three_quarters_payoff: PayoffCurve
     current_spy_price: float
 
 
