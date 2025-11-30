@@ -43,7 +43,7 @@
   - Use distinct colors/styles for different time horizons
   - _Requirements: 5.4, 5.5, 6.5, 7.1, 7.2, 7.3, 7.4, 7.6_
 
-- [ ] 7. Implement main window and layout
+- [x] 7. Implement main window and layout
   - Create src/ui/main_window.py
   - Set up QMainWindow with layout containing all panels
   - Arrange InputPanel, DataDisplayPanel, ChartDisplayPanel, StatusMessagePanel
