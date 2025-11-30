@@ -18,7 +18,7 @@
   - Include timestamp formatting for messages
   - _Requirements: 2.3, 3.5_
 
-- [ ] 4. Implement input panel UI component
+- [x] 4. Implement input panel UI component
   - Create src/ui/input_panel.py
   - Add QSpinBox for near_dte and far_dte inputs
   - Add QDoubleSpinBox for near_strike and far_strike inputs
