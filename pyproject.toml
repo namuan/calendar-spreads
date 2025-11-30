@@ -44,6 +44,7 @@ dev = [
     "pytest-cov",
     "pyinstaller",
     "pre-commit",
+    "pandas-stubs",
 ]
 
 [tool.setuptools.packages.find]

@@ -51,7 +51,7 @@
   - Implement closeEvent for proper cleanup
   - _Requirements: 1.1, 1.5_
 
-- [ ] 8. Implement market data fetcher
+- [x] 8. Implement market data fetcher
   - Create src/data/market_data_fetcher.py
   - Implement fetch_spy_price using yfinance
   - Implement fetch_vix_value using yfinance
