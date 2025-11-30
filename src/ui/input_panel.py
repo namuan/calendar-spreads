@@ -256,3 +256,11 @@ class InputPanel(QWidget):
     def clear_far_dte(self) -> None:
         self.far_dte_input.setValue(0)
         self._validate_inputs()
+
+    def set_near_strike(self, strike: float) -> None:
+        self.near_strike_input.setValue(float(strike))
+        self._validate_inputs()
+
+    def set_far_strike(self, strike: float) -> None:
+        self.far_strike_input.setValue(float(strike))
+        self._validate_inputs()

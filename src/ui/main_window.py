@@ -62,12 +62,23 @@ class SpreadModelerWindow(QMainWindow):
 
         header_widget = QWidget(self)
         header_layout = QHBoxLayout(header_widget)
+        header_layout.setSpacing(8)
+        header_layout.setContentsMargins(0, 0, 0, 0)
         self.underlying_input = QLineEdit("SPY", header_widget)
+        self.underlying_input.setMaxLength(10)
+        fm = self.underlying_input.fontMetrics()
+        approx_width = int(fm.averageCharWidth() * 10 + 24)
+        min_width = int(fm.averageCharWidth() * 5 + 16)
+        self.underlying_input.setFixedWidth(max(approx_width, min_width))
         self.load_button = QPushButton("Load", header_widget)
+        lb_fm = self.load_button.fontMetrics()
+        self.load_button.setFixedWidth(int(lb_fm.horizontalAdvance("Load") + 16))
         self.price_label = QLabel("Price: --", header_widget)
+        self.vix_label = QLabel("VIX: --", header_widget)
         header_layout.addWidget(self.underlying_input)
         header_layout.addWidget(self.load_button)
         header_layout.addWidget(self.price_label)
+        header_layout.addWidget(self.vix_label)
 
         content_layout = QHBoxLayout()
         left_layout = QVBoxLayout()
@@ -259,13 +270,14 @@ class SpreadModelerWindow(QMainWindow):
         self.underlying_input.setEnabled(False)
         self.load_button.setEnabled(False)
         self.price_label.setText("Price: --")
+        self.vix_label.setText("VIX: --")
         self._header_price_done = False
         self._header_expiry_done = False
         self.status_panel.show_info(f"Loading {symbol} data...")
         self.expiry_ruler.refresh_dates_for(symbol)
 
         class _PriceWorker(QObject):
-            price_ready = pyqtSignal(float)
+            market_ready = pyqtSignal(float, float)
             error_occurred = pyqtSignal(str)
             progress_update = pyqtSignal(str)
 
@@ -276,10 +288,11 @@ class SpreadModelerWindow(QMainWindow):
             @no_type_check
             def run(self) -> None:
                 try:
-                    self.progress_update.emit("Fetching latest price...")
+                    self.progress_update.emit("Fetching latest price and VIX...")
                     mdf = importlib.import_module("src.data.market_data_fetcher")
                     price = mdf.fetch_spy_price(self._symbol)
-                    self.price_ready.emit(float(price))
+                    vix = mdf.fetch_vix_value()
+                    self.market_ready.emit(float(price), float(vix))
                 except DataFetchError as exc:
                     self.error_occurred.emit(str(exc))
                 except ImportError as exc:
@@ -291,8 +304,12 @@ class SpreadModelerWindow(QMainWindow):
         worker = _PriceWorker(symbol=symbol)
         worker.moveToThread(thread)
 
-        def on_price(price: float) -> None:
+        def on_price(price: float, vix: float) -> None:
             self.price_label.setText(f"Price: ${price:.2f}")
+            self.vix_label.setText(f"VIX: {vix:.2f}")
+            rounded_strike = float(round(price))
+            self.input_panel.set_near_strike(rounded_strike)
+            self.input_panel.set_far_strike(rounded_strike)
             self._header_price_done = True
             thread.quit()
 
@@ -312,7 +329,7 @@ class SpreadModelerWindow(QMainWindow):
             self._maybe_enable_header()
 
         thread.started.connect(worker.run, Qt.ConnectionType.QueuedConnection)
-        worker.price_ready.connect(on_price, Qt.ConnectionType.QueuedConnection)
+        worker.market_ready.connect(on_price, Qt.ConnectionType.QueuedConnection)
         worker.error_occurred.connect(
             on_price_error, Qt.ConnectionType.QueuedConnection
         )

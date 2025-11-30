@@ -13,12 +13,11 @@ from src.models.data_models import MarketData, OptionsData
 
 
 class DataDisplayPanel(QWidget):
-    """Panel for displaying retrieved market data and options data.
+    """Panel for displaying retrieved options data.
 
-    Displays SPY price, VIX value, and detailed options data for both
-    near and far dated options including bid, ask, and implied volatility.
-    All values are formatted according to requirements (2 decimal places,
-    IV as percentage).
+    Displays detailed options data for both near and far dated options
+    including bid, ask, and implied volatility. All values are formatted
+    according to requirements (2 decimal places, IV as percentage).
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -45,7 +44,6 @@ class DataDisplayPanel(QWidget):
     def _setup_ui(self) -> None:
         """Set up the user interface components."""
         layout = QVBoxLayout(self)
-        layout.addWidget(self._build_market_group())
         layout.addWidget(self._build_near_group())
         layout.addWidget(self._build_far_group())
         layout.addStretch()
@@ -92,17 +90,9 @@ class DataDisplayPanel(QWidget):
         group.setLayout(form)
         return group
 
-    def update_market_data(self, market_data: MarketData) -> None:
-        """Update the display with market data.
-
-        Args:
-            market_data: MarketData object containing SPY price and VIX value
-        """
-        # Format SPY price to 2 decimal places with data source indicator
-        self.spy_price_label.setText(f"${market_data.spy_price:.2f} (yfinance)")
-
-        # Format VIX value to 2 decimal places with data source indicator
-        self.vix_value_label.setText(f"{market_data.vix_value:.2f} (yfinance)")
+    def update_market_data(self, _market_data: MarketData) -> None:
+        if self.isEnabled():
+            pass
 
     def update_options_data(self, options_data: OptionsData) -> None:
         """Update the display with options data.
@@ -130,9 +120,7 @@ class DataDisplayPanel(QWidget):
 
     def clear_display(self) -> None:
         """Clear all displayed data, resetting to default '--' values."""
-        # Clear market data
-        self.spy_price_label.setText("--")
-        self.vix_value_label.setText("--")
+        # Market data is displayed in header; nothing to clear here
 
         # Clear near option data
         self.near_strike_label.setText("--")
