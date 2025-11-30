@@ -1,11 +1,21 @@
 from __future__ import annotations
 
 from contextlib import suppress
+import importlib
 from typing import TYPE_CHECKING, cast, no_type_check, override
 
-from PyQt6.QtCore import Qt, QThread
-from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
+from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
+from src.data.market_data_fetcher import DataFetchError
 from src.models.data_models import SpreadParams
 from src.pricing.black_scholes import BlackScholesPricingModel
 from src.pricing.payoff_calculator import PricingError
@@ -37,16 +47,27 @@ class SpreadModelerWindow(QMainWindow):
 
         self._threads: list[QThread] = []
         self._current_params: SpreadParams | None = None
+        self._current_symbol: str = "SPY"
+        self._header_price_done: bool = False
+        self._header_expiry_done: bool = False
 
         self.setup_ui()
         self._connect_signals()
-        self.expiry_ruler.refresh_dates()
 
     def setup_ui(self) -> None:
         central = QWidget(self)
         main_layout = QVBoxLayout(central)
 
         self.expiry_ruler = ExpiryDateRuler(self)
+
+        header_widget = QWidget(self)
+        header_layout = QHBoxLayout(header_widget)
+        self.underlying_input = QLineEdit("SPY", header_widget)
+        self.load_button = QPushButton("Load", header_widget)
+        self.price_label = QLabel("Price: --", header_widget)
+        header_layout.addWidget(self.underlying_input)
+        header_layout.addWidget(self.load_button)
+        header_layout.addWidget(self.price_label)
 
         content_layout = QHBoxLayout()
         left_layout = QVBoxLayout()
@@ -55,7 +76,8 @@ class SpreadModelerWindow(QMainWindow):
         content_layout.addLayout(left_layout, stretch=0)
         content_layout.addWidget(self.chart_panel, stretch=1)
 
-        main_layout.insertWidget(0, self.expiry_ruler)
+        main_layout.insertWidget(0, header_widget)
+        main_layout.insertWidget(1, self.expiry_ruler)
         main_layout.addLayout(content_layout)
         main_layout.addWidget(self.status_panel)
 
@@ -75,6 +97,10 @@ class SpreadModelerWindow(QMainWindow):
         self.expiry_ruler.refresh_progress.connect(self.status_panel.show_info)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.near_expiry_cleared.connect(self.input_panel.clear_near_dte)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.far_expiry_cleared.connect(self.input_panel.clear_far_dte)  # type: ignore[reportUnknownMemberType]
+
+        self.load_button.clicked.connect(self._on_load_underlying)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_finished.connect(self._on_expiry_refresh_finished)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_error.connect(self._on_expiry_refresh_error)  # type: ignore[reportUnknownMemberType]
 
     def on_near_expiry_selected(self, date_str: str, dte: int) -> None:
         self.input_panel.set_near_dte(int(dte))
@@ -130,7 +156,7 @@ class SpreadModelerWindow(QMainWindow):
     def _on_fetch_requested(self, _params: dict[str, int | float]) -> None:
         if not self.validate_inputs():
             return
-        self.status_panel.show_info("Fetching SPY/VIX and options data...")
+        self.status_panel.show_info("Fetching market/options data...")
         self.input_panel.set_enabled(enabled=False)
         self.data_panel.clear_display()
         self.chart_panel.clear_charts()
@@ -142,7 +168,7 @@ class SpreadModelerWindow(QMainWindow):
 
         thread = QThread(self)
         worker = DataWorker(
-            symbol="SPY",
+            symbol=self._current_symbol,
             near_dte=int(p.near_dte),
             near_strike=float(p.near_strike),
             far_dte=int(p.far_dte),
@@ -218,10 +244,94 @@ class SpreadModelerWindow(QMainWindow):
             payoff = calc.calculate_all_payoffs(m, self._current_params, o)
             self.chart_panel.plot_payoffs(payoff)
             self.status_panel.show_success("Data retrieval complete")
-            self.expiry_ruler.refresh_dates()
+
         except PricingError as exc:
             self.status_panel.show_error(str(exc))
             self.chart_panel.clear_charts()
         except (ValueError, ArithmeticError, RuntimeError) as exc:
             self.status_panel.show_error(f"Unexpected pricing error: {exc}")
             self.chart_panel.clear_charts()
+
+    @no_type_check
+    def _on_load_underlying(self) -> None:
+        symbol = self.underlying_input.text().strip().upper() or "SPY"
+        self._current_symbol = symbol
+        self.underlying_input.setEnabled(False)
+        self.load_button.setEnabled(False)
+        self.price_label.setText("Price: --")
+        self._header_price_done = False
+        self._header_expiry_done = False
+        self.status_panel.show_info(f"Loading {symbol} data...")
+        self.expiry_ruler.refresh_dates_for(symbol)
+
+        class _PriceWorker(QObject):
+            price_ready = pyqtSignal(float)
+            error_occurred = pyqtSignal(str)
+            progress_update = pyqtSignal(str)
+
+            def __init__(self, *, symbol: str) -> None:
+                super().__init__()
+                self._symbol = symbol
+
+            @no_type_check
+            def run(self) -> None:
+                try:
+                    self.progress_update.emit("Fetching latest price...")
+                    mdf = importlib.import_module("src.data.market_data_fetcher")
+                    price = mdf.fetch_spy_price(self._symbol)
+                    self.price_ready.emit(float(price))
+                except DataFetchError as exc:
+                    self.error_occurred.emit(str(exc))
+                except ImportError as exc:
+                    self.error_occurred.emit(f"Import error: {exc}")
+                except RuntimeError as exc:
+                    self.error_occurred.emit(str(exc))
+
+        thread = QThread(self)
+        worker = _PriceWorker(symbol=symbol)
+        worker.moveToThread(thread)
+
+        def on_price(price: float) -> None:
+            self.price_label.setText(f"Price: ${price:.2f}")
+            self._header_price_done = True
+            thread.quit()
+
+        def on_price_error(msg: str) -> None:
+            self.status_panel.show_error(msg)
+            self._header_price_done = True
+            thread.quit()
+
+        def on_price_progress(msg: str) -> None:
+            self.status_panel.show_info(msg)
+
+        def on_price_finished() -> None:
+            worker.deleteLater()
+            thread.deleteLater()
+            with suppress(ValueError):
+                self._threads.remove(thread)
+            self._maybe_enable_header()
+
+        thread.started.connect(worker.run, Qt.ConnectionType.QueuedConnection)
+        worker.price_ready.connect(on_price, Qt.ConnectionType.QueuedConnection)
+        worker.error_occurred.connect(
+            on_price_error, Qt.ConnectionType.QueuedConnection
+        )
+        worker.progress_update.connect(
+            on_price_progress, Qt.ConnectionType.QueuedConnection
+        )
+        thread.finished.connect(on_price_finished)
+        self._threads.append(thread)
+        thread.start()
+
+    def _on_expiry_refresh_finished(self, _msg: str) -> None:
+        self._header_expiry_done = True
+        self._maybe_enable_header()
+
+    def _on_expiry_refresh_error(self, _msg: str) -> None:
+        self._header_expiry_done = True
+        self._maybe_enable_header()
+
+    def _maybe_enable_header(self) -> None:
+        if self._header_price_done and self._header_expiry_done:
+            self.underlying_input.setEnabled(True)
+            self.load_button.setEnabled(True)

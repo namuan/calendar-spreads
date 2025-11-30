@@ -91,6 +91,7 @@ class ExpiryDateRuler(QWidget):
         # Horizontal scroll offset (positive = scrolled right, content moves left)
         self._scroll_offset: int = 0
         self._content_width: int = 0  # Total width of all markers
+        self._symbol: str = "SPY"
 
     @override
     def sizeHint(self) -> QSize:
@@ -398,7 +399,7 @@ class ExpiryDateRuler(QWidget):
     def fetch_expiry_dates(self) -> None:
         try:
             self.refresh_started.emit("Loading expiry dates...")
-            fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
+            fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher(self._symbol))
             dates = fetcher_typed.fetch_expiry_dates(min_days=90)
             if not dates:
                 self._set_error("No expiry dates available")
@@ -459,7 +460,7 @@ class ExpiryDateRuler(QWidget):
         self.update()
         thread = QThread(self)
         # Use min_days=0 to get all available expiry dates from yfinance
-        worker = self._ExpiryDatesWorker(symbol="SPY", min_days=0)
+        worker = self._ExpiryDatesWorker(symbol=self._symbol, min_days=0)
         _log.info(
             "[refresh_dates] Created worker=%s, thread=%s", id(worker), id(thread)
         )
@@ -507,6 +508,10 @@ class ExpiryDateRuler(QWidget):
         self._current_thread = thread
         thread.start()
         _log.info("[refresh_dates] Thread started, isRunning=%s", thread.isRunning())
+
+    def refresh_dates_for(self, symbol: str) -> None:
+        self._symbol = symbol.strip().upper() or "SPY"
+        self.refresh_dates()
 
     @staticmethod
     def calculate_dte(expiry_date: datetime) -> int:
