@@ -35,7 +35,7 @@
   - Format numbers to two decimal places, IV as percentage
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [ ] 6. Implement chart display panel UI component
+- [x] 6. Implement chart display panel UI component
   - Create src/ui/chart_display_panel.py
   - Integrate matplotlib FigureCanvasQTAgg for PyQt6
   - Implement plot_payoffs method to render multiple curves

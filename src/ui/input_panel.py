@@ -5,6 +5,8 @@ This module provides the InputPanel widget that allows users to specify
 the parameters of their calendar or diagonal spread position.
 """
 
+from typing import no_type_check
+
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QDoubleSpinBox,
@@ -33,13 +35,13 @@ class InputPanel(QWidget):
     parameters_changed = pyqtSignal(dict)
     fetch_requested = pyqtSignal(dict)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         """Initialize the input panel with all input widgets."""
         super().__init__(parent)
         self._setup_ui()
         self._connect_signals()
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         """Create and arrange all UI components."""
         layout = QVBoxLayout(self)
 
@@ -54,7 +56,9 @@ class InputPanel(QWidget):
         self.near_dte_input.setMinimum(1)
         self.near_dte_input.setMaximum(365)
         self.near_dte_input.setValue(30)
-        self.near_dte_input.setToolTip("Days to expiry for near dated option (must be positive)")
+        self.near_dte_input.setToolTip(
+            "Days to expiry for near dated option (must be positive)"
+        )
         near_layout.addWidget(self.near_dte_input)
 
         near_layout.addWidget(QLabel("Near Strike:"))
@@ -64,7 +68,9 @@ class InputPanel(QWidget):
         self.near_strike_input.setDecimals(2)
         self.near_strike_input.setValue(450.00)
         self.near_strike_input.setSingleStep(1.00)
-        self.near_strike_input.setToolTip("Strike price for near dated option (positive, 2 decimals)")
+        self.near_strike_input.setToolTip(
+            "Strike price for near dated option (positive, 2 decimals)"
+        )
         near_layout.addWidget(self.near_strike_input)
 
         group_layout.addLayout(near_layout)
@@ -76,7 +82,9 @@ class InputPanel(QWidget):
         self.far_dte_input.setMinimum(1)
         self.far_dte_input.setMaximum(730)
         self.far_dte_input.setValue(60)
-        self.far_dte_input.setToolTip("Days to expiry for far dated option (must be > near DTE)")
+        self.far_dte_input.setToolTip(
+            "Days to expiry for far dated option (must be > near DTE)"
+        )
         far_layout.addWidget(self.far_dte_input)
 
         far_layout.addWidget(QLabel("Far Strike:"))
@@ -86,7 +94,9 @@ class InputPanel(QWidget):
         self.far_strike_input.setDecimals(2)
         self.far_strike_input.setValue(450.00)
         self.far_strike_input.setSingleStep(1.00)
-        self.far_strike_input.setToolTip("Strike price for far dated option (positive, 2 decimals)")
+        self.far_strike_input.setToolTip(
+            "Strike price for far dated option (positive, 2 decimals)"
+        )
         far_layout.addWidget(self.far_strike_input)
 
         group_layout.addLayout(far_layout)
@@ -102,15 +112,16 @@ class InputPanel(QWidget):
         # Initial validation
         self._validate_inputs()
 
-    def _connect_signals(self):
+    @no_type_check
+    def _connect_signals(self) -> None:
         """Connect input widget signals to validation."""
-        self.near_dte_input.valueChanged.connect(self._validate_inputs)
-        self.near_strike_input.valueChanged.connect(self._validate_inputs)
-        self.far_dte_input.valueChanged.connect(self._validate_inputs)
-        self.far_strike_input.valueChanged.connect(self._validate_inputs)
+        self.near_dte_input.valueChanged.connect(self._on_int_input_changed)
+        self.near_strike_input.valueChanged.connect(self._on_float_input_changed)
+        self.far_dte_input.valueChanged.connect(self._on_int_input_changed)
+        self.far_strike_input.valueChanged.connect(self._on_float_input_changed)
         self.fetch_button.clicked.connect(self._on_fetch_clicked)
 
-    def _validate_inputs(self):
+    def _validate_inputs(self) -> None:
         """Validate all inputs and provide visual feedback.
 
         Validates:
@@ -139,21 +150,25 @@ class InputPanel(QWidget):
         far_strike_valid = far_strike > 0
 
         # Apply visual feedback
-        self._set_input_style(self.near_dte_input, near_dte_valid)
-        self._set_input_style(self.near_strike_input, near_strike_valid)
-        self._set_input_style(self.far_strike_input, far_strike_valid)
+        self._set_input_style(self.near_dte_input, is_valid=near_dte_valid)
+        self._set_input_style(self.near_strike_input, is_valid=near_strike_valid)
+        self._set_input_style(self.far_strike_input, is_valid=far_strike_valid)
 
         # Special handling for far DTE - yellow if not greater than near DTE
         if not far_dte_valid:
-            self.far_dte_input.setStyleSheet("border: 2px solid #FFA500;")  # Orange/yellow
+            self.far_dte_input.setStyleSheet(
+                "border: 2px solid #FFA500;"
+            )  # Orange/yellow
             self.near_dte_input.setStyleSheet("border: 2px solid #FFA500;")
         else:
-            self._set_input_style(self.far_dte_input, True)
+            self._set_input_style(self.far_dte_input, is_valid=True)
             if near_dte_valid:
-                self._set_input_style(self.near_dte_input, True)
+                self._set_input_style(self.near_dte_input, is_valid=True)
 
         # Enable/disable fetch button based on all validations
-        all_valid = near_dte_valid and far_dte_valid and near_strike_valid and far_strike_valid
+        all_valid = (
+            near_dte_valid and far_dte_valid and near_strike_valid and far_strike_valid
+        )
         self.fetch_button.setEnabled(all_valid)
 
         # Emit parameters_changed signal if all valid
@@ -166,7 +181,8 @@ class InputPanel(QWidget):
             }
             self.parameters_changed.emit(params)
 
-    def _set_input_style(self, widget, is_valid):
+    @staticmethod
+    def _set_input_style(widget: QWidget, *, is_valid: bool) -> None:
         """Set the border style of an input widget based on validation state.
 
         Args:
@@ -178,7 +194,7 @@ class InputPanel(QWidget):
         else:
             widget.setStyleSheet("border: 2px solid red;")
 
-    def _on_fetch_clicked(self):
+    def _on_fetch_clicked(self, _checked: object) -> None:
         """Handle fetch button click by emitting parameters if valid."""
         if self.fetch_button.isEnabled():
             params = {
@@ -189,7 +205,13 @@ class InputPanel(QWidget):
             }
             self.fetch_requested.emit(params)
 
-    def get_parameters(self):
+    def _on_int_input_changed(self, _value: int) -> None:
+        self._validate_inputs()
+
+    def _on_float_input_changed(self, _value: float) -> None:
+        self._validate_inputs()
+
+    def get_parameters(self) -> dict[str, int | float]:
         """Get current parameter values as a dictionary.
 
         Returns:
@@ -202,7 +224,7 @@ class InputPanel(QWidget):
             "far_strike": self.far_strike_input.value(),
         }
 
-    def set_enabled(self, enabled: bool):
+    def set_enabled(self, *, enabled: bool) -> None:
         """Enable or disable all input widgets and the fetch button.
 
         Args:

@@ -14,16 +14,16 @@ from src.models.data_models import MarketData, OptionsData
 
 class DataDisplayPanel(QWidget):
     """Panel for displaying retrieved market data and options data.
-    
+
     Displays SPY price, VIX value, and detailed options data for both
     near and far dated options including bid, ask, and implied volatility.
     All values are formatted according to requirements (2 decimal places,
     IV as percentage).
     """
-    
+
     def __init__(self, parent: QWidget | None = None) -> None:
         """Initialize the data display panel.
-        
+
         Args:
             parent: Parent widget (optional)
         """
@@ -41,7 +41,7 @@ class DataDisplayPanel(QWidget):
         self.far_ask_label = QLabel("--")
         self.far_iv_label = QLabel("--")
         self._setup_ui()
-    
+
     def _setup_ui(self) -> None:
         """Set up the user interface components."""
         layout = QVBoxLayout(self)
@@ -91,22 +91,22 @@ class DataDisplayPanel(QWidget):
         form.addRow("Implied Volatility:", self.far_iv_label)
         group.setLayout(form)
         return group
-    
+
     def update_market_data(self, market_data: MarketData) -> None:
         """Update the display with market data.
-        
+
         Args:
             market_data: MarketData object containing SPY price and VIX value
         """
         # Format SPY price to 2 decimal places with data source indicator
         self.spy_price_label.setText(f"${market_data.spy_price:.2f} (yfinance)")
-        
+
         # Format VIX value to 2 decimal places with data source indicator
         self.vix_value_label.setText(f"{market_data.vix_value:.2f} (yfinance)")
-    
+
     def update_options_data(self, options_data: OptionsData) -> None:
         """Update the display with options data.
-        
+
         Args:
             options_data: OptionsData object containing near and far option data
         """
@@ -118,7 +118,7 @@ class DataDisplayPanel(QWidget):
         self.near_ask_label.setText(f"${near.ask:.2f}")
         # Format IV as percentage with 2 decimal places
         self.near_iv_label.setText(f"{near.implied_volatility * 100:.2f}%")
-        
+
         # Update far option data
         far = options_data.far_option
         self.far_strike_label.setText(f"${far.strike:.2f}")
@@ -127,20 +127,20 @@ class DataDisplayPanel(QWidget):
         self.far_ask_label.setText(f"${far.ask:.2f}")
         # Format IV as percentage with 2 decimal places
         self.far_iv_label.setText(f"{far.implied_volatility * 100:.2f}%")
-    
+
     def clear_display(self) -> None:
         """Clear all displayed data, resetting to default '--' values."""
         # Clear market data
         self.spy_price_label.setText("--")
         self.vix_value_label.setText("--")
-        
+
         # Clear near option data
         self.near_strike_label.setText("--")
         self.near_expiry_label.setText("--")
         self.near_bid_label.setText("--")
         self.near_ask_label.setText("--")
         self.near_iv_label.setText("--")
-        
+
         # Clear far option data
         self.far_strike_label.setText("--")
         self.far_expiry_label.setText("--")
