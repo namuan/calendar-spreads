@@ -194,7 +194,7 @@ class ExpiryDateRuler(QWidget):
         if self.near_date is None and self.far_date is None:
             self.near_date = date
             marker.state = MarkerState.NEAR_SELECTED
-            self.near_expiry_selected.emit(date.strftime("%Y-%m-%d"), int(marker.dte))
+            self.near_expiry_selected.emit(date.strftime("%B %d, %Y"), int(marker.dte))
             changed = True
         elif self.near_date is not None and self.far_date is None:
             if date == self.near_date:
@@ -207,7 +207,7 @@ class ExpiryDateRuler(QWidget):
                 self.far_date = date
                 marker.state = MarkerState.FAR_SELECTED
                 self.far_expiry_selected.emit(
-                    date.strftime("%Y-%m-%d"), int(marker.dte)
+                    date.strftime("%B %d, %Y"), int(marker.dte)
                 )
                 changed = True
         elif date == self.near_date:

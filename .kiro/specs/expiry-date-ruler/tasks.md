@@ -60,7 +60,7 @@
   - Prevent invalid selection from completing
   - _Requirements: 4.1, 4.2, 4.3_
 
-- [-] 8. Implement signal emission for selections
+- [x] 8. Implement signal emission for selections
   - Emit near_expiry_selected signal with date string and DTE when near date is selected
   - Emit far_expiry_selected signal with date string and DTE when far date is selected
   - Format date string for display (e.g., "December 15, 2024")
