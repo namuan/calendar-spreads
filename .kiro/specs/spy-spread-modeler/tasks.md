@@ -76,7 +76,7 @@
   - Define get_model_name abstract method
   - _Requirements: 6.2, 6.3_
 
-- [ ] 11. Implement Black-Scholes pricing model
+- [x] 11. Implement Black-Scholes pricing model
   - Create src/pricing/black_scholes.py
   - Implement BlackScholesPricingModel class inheriting from PricingModel
   - Implement Black-Scholes formula for calls and puts
@@ -84,14 +84,14 @@
   - Calculate d1 and d2 parameters correctly
   - _Requirements: 6.2, 6.3_
 
-- [ ] 12. Implement options pricing engine
+- [x] 12. Implement options pricing engine
   - Create src/pricing/pricing_engine.py
   - Implement OptionsPricingEngine class with pluggable PricingModel
   - Add set_pricing_model method to allow runtime model switching
   - Delegate calculate_option_price to the current pricing model
   - _Requirements: 6.2, 6.3_
 
-- [ ] 13. Implement payoff calculator
+- [x] 13. Implement payoff calculator
   - Create src/pricing/payoff_calculator.py
   - Implement calculate_payoff_at_t0 using actual option prices
   - Implement calculate_payoff_at_near_expiry with intrinsic value for near option
