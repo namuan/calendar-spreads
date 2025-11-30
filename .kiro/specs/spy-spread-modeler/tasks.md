@@ -6,7 +6,7 @@
   - Create src/main.py for application initialization
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5_
 
-- [ ] 2. Implement data models
+- [x] 2. Implement data models
   - Create src/models/data_models.py with all dataclass definitions
   - Define SpreadParams, MarketData, OptionData, OptionsData, PayoffCurve, PayoffData
   - _Requirements: 1.1, 2.4, 3.4, 4.3, 4.4_
