@@ -350,6 +350,50 @@ class ExpiryDateRuler(QWidget):
             self.update()
         super().leaveEvent(a0)
 
+    def deselect_date(self, date: datetime) -> None:
+        marker = self.markers.get(date)
+        if marker is None:
+            return
+        changed = False
+        if self.near_date == date:
+            self.near_date = None
+            marker.state = MarkerState.UNSELECTED
+            self.near_expiry_cleared.emit()
+            changed = True
+        elif self.far_date == date:
+            self.far_date = None
+            marker.state = MarkerState.UNSELECTED
+            self.far_expiry_cleared.emit()
+            changed = True
+        if changed:
+            self.update()
+
+    def clear_selections(self) -> None:
+        changed = False
+        if self.near_date is not None:
+            m = self.markers.get(self.near_date)
+            if m:
+                m.state = MarkerState.UNSELECTED
+                changed = True
+            self.near_date = None
+            self.near_expiry_cleared.emit()
+        if self.far_date is not None:
+            m2 = self.markers.get(self.far_date)
+            if m2:
+                m2.state = MarkerState.UNSELECTED
+                changed = True
+            self.far_date = None
+            self.far_expiry_cleared.emit()
+        if self.hover_date is not None:
+            prev = self.markers.get(self.hover_date)
+            if prev and prev.state is MarkerState.HOVER:
+                prev.state = MarkerState.UNSELECTED
+                changed = True
+            self.hover_date = None
+            QToolTip.hideText()
+        if changed:
+            self.update()
+
     def select_date(self, date: datetime) -> None:
         marker = self.markers.get(date)
         if marker is None:
@@ -362,10 +406,9 @@ class ExpiryDateRuler(QWidget):
             changed = True
         elif self.near_date is not None and self.far_date is None:
             if date == self.near_date:
-                self.near_date = None
-                marker.state = MarkerState.UNSELECTED
-                changed = True
-            elif not self.validate_selection(date=date, is_far=True):
+                self.deselect_date(date)
+                return
+            if not self.validate_selection(date=date, is_far=True):
                 pass
             else:
                 self.far_date = date
@@ -374,13 +417,8 @@ class ExpiryDateRuler(QWidget):
                     date.strftime("%B %d, %Y"), int(marker.dte)
                 )
                 changed = True
-        elif date == self.near_date:
-            self.near_date = None
-            marker.state = MarkerState.UNSELECTED
-            changed = True
-        elif date == self.far_date:
-            self.far_date = None
-            marker.state = MarkerState.UNSELECTED
-            changed = True
+        elif date in {self.near_date, self.far_date}:
+            self.deselect_date(date)
+            return
         if changed:
             self.update()

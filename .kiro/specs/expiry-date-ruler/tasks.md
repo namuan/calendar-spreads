@@ -83,7 +83,7 @@
   - Handle refresh errors by retaining previous dates and displaying error message
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [-] 11. Implement deselection and clear functionality
+- [x] 11. Implement deselection and clear functionality
   - Implement deselect_date method to remove selection
   - Update marker state to UNSELECTED
   - Emit signal to clear corresponding DTE input field
@@ -91,7 +91,7 @@
   - Trigger repaint after deselection
   - _Requirements: 3.5, 3.6_
 
-- [ ] 12. Update input panel with setter methods
+- [-] 12. Update input panel with setter methods
   - Modify src/ui/input_panel.py
   - Add set_near_dte method to programmatically set near DTE value
   - Add set_far_dte method to programmatically set far DTE value
