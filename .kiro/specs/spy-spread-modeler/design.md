@@ -168,7 +168,7 @@ class DataWorker(QObject):
     data_ready = pyqtSignal(object, object)  # market_data, options_data
     error_occurred = pyqtSignal(str)
     progress_update = pyqtSignal(str)
-    
+
     def __init__(self, near_dte: int, near_strike: float, far_dte: int, far_strike: float)
     def run(self)
     def fetch_market_data(self) -> MarketData
@@ -190,37 +190,37 @@ from abc import ABC, abstractmethod
 
 class PricingModel(ABC):
     @abstractmethod
-    def calculate_option_price(self, S: float, K: float, T: float, 
-                              r: float, sigma: float, 
+    def calculate_option_price(self, S: float, K: float, T: float,
+                              r: float, sigma: float,
                               option_type: str) -> float:
         """Calculate theoretical option price"""
         pass
-    
+
     @abstractmethod
     def get_model_name(self) -> str:
         """Return the name of the pricing model"""
         pass
 
 class BlackScholesPricingModel(PricingModel):
-    def calculate_option_price(self, S: float, K: float, T: float, 
-                              r: float, sigma: float, 
+    def calculate_option_price(self, S: float, K: float, T: float,
+                              r: float, sigma: float,
                               option_type: str) -> float:
         # Black-Scholes implementation
         pass
-    
+
     def get_model_name(self) -> str:
         return "Black-Scholes"
 
 class OptionsPricingEngine:
     def __init__(self, pricing_model: PricingModel):
         self.pricing_model = pricing_model
-    
+
     def set_pricing_model(self, pricing_model: PricingModel):
         """Allow switching pricing models at runtime"""
         self.pricing_model = pricing_model
-    
-    def calculate_option_price(self, S: float, K: float, T: float, 
-                              r: float, sigma: float, 
+
+    def calculate_option_price(self, S: float, K: float, T: float,
+                              r: float, sigma: float,
                               option_type: str) -> float:
         return self.pricing_model.calculate_option_price(S, K, T, r, sigma, option_type)
 ```
@@ -238,16 +238,16 @@ class OptionsPricingEngine:
 class SpreadCalculator:
     def __init__(self, pricing_engine: OptionsPricingEngine):
         self.pricing_engine = pricing_engine
-    
+
     def set_pricing_model(self, pricing_model: PricingModel):
         """Allow changing the pricing model used for calculations"""
         self.pricing_engine.set_pricing_model(pricing_model)
-    
+
     def calculate_all_payoffs(self, spread_params: SpreadParams,
                              market_data: MarketData,
                              options_data: OptionsData) -> PayoffData
-    
-    def generate_price_range(self, current_price: float, 
+
+    def generate_price_range(self, current_price: float,
                             range_percent: float = 0.20) -> np.ndarray
 ```
 
@@ -576,13 +576,13 @@ class MertonJumpDiffusionModel(PricingModel):
         self.lambda_jump = lambda_jump
         self.mu_jump = mu_jump
         self.sigma_jump = sigma_jump
-    
-    def calculate_option_price(self, S: float, K: float, T: float, 
-                              r: float, sigma: float, 
+
+    def calculate_option_price(self, S: float, K: float, T: float,
+                              r: float, sigma: float,
                               option_type: str) -> float:
         # Merton Jump Diffusion implementation
         pass
-    
+
     def get_model_name(self) -> str:
         return "Merton Jump Diffusion"
 
@@ -673,7 +673,7 @@ class DataWorker(QObject):
     finished = pyqtSignal()
     data_ready = pyqtSignal(object, object)
     error = pyqtSignal(str)
-    
+
     def run(self):
         try:
             # Fetch data
@@ -707,17 +707,17 @@ class ChartCanvas(FigureCanvasQTAgg):
         self.axes = fig.add_subplot(111)
         super().__init__(fig)
         self.setParent(parent)
-    
+
     def plot_payoffs(self, payoff_data):
         self.axes.clear()
-        self.axes.plot(payoff_data.t0_payoff.spy_prices, 
-                      payoff_data.t0_payoff.profit_loss, 
+        self.axes.plot(payoff_data.t0_payoff.spy_prices,
+                      payoff_data.t0_payoff.profit_loss,
                       label='T0', color='blue')
         self.axes.plot(payoff_data.near_expiry_payoff.spy_prices,
                       payoff_data.near_expiry_payoff.profit_loss,
                       label='Near Expiry', color='red', linestyle='--')
         self.axes.axhline(y=0, color='black', linestyle='-', linewidth=0.5)
-        self.axes.axvline(x=payoff_data.current_spy_price, 
+        self.axes.axvline(x=payoff_data.current_spy_price,
                          color='green', linestyle=':', label='Current Price')
         self.axes.set_xlabel('SPY Price')
         self.axes.set_ylabel('Profit/Loss ($)')

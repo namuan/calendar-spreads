@@ -4,6 +4,14 @@ inclusion: manual
 
 # SPY Spread Modeler Implementation Guidelines
 
+## Running Project and Python
+
+Always use `uv` to run python
+
+- Eg. `uv run python`
+
+Always run `make check` before finishing a task to resolve any outstanding issues.
+
 ## PyQt6 Best Practices
 
 When implementing the SPY Spread Modeler application, follow these PyQt6 best practices:
@@ -35,37 +43,9 @@ When implementing the SPY Spread Modeler application, follow these PyQt6 best pr
 
 ## Dependency Management with uv
 
-When setting up the project, use uv for dependency management:
+When setting up the project, use uv for dependency management.
 
-### Script Format
-
-- Define dependencies in a uv-compatible script format using PEP 723 inline metadata
-- Use the `# /// script` block at the top of the main Python file
-- Include all required dependencies in the dependencies array
-
-### Required Dependencies
-
-Include the following dependencies:
-- `yfinance` - for market data and options chain retrieval
-- `PyQt6` - for the user interface framework
-- `numpy` - for numerical computations
-- `scipy` - for options pricing calculations (Black-Scholes)
-- `matplotlib` - for plotting payoff diagrams (use with PyQt6 backend)
-
-### Example Format
-
-```python
-#!/usr/bin/env -S uv run --quiet --script
-# /// script
-# dependencies = [
-#   "yfinance",
-#   "PyQt6",
-#   "numpy",
-#   "scipy",
-#   "matplotlib"
-# ]
-# ///
-```
+Eg. `uv add <dependency>` or `uv add --dev <dependency>`
 
 ## Code Organization
 

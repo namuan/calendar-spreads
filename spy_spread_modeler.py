@@ -12,7 +12,7 @@
 """
 SPY Spread Modeler - Entry Point
 
-A desktop application for analyzing and visualizing calendar and diagonal 
+A desktop application for analyzing and visualizing calendar and diagonal
 option spreads on the SPY ETF.
 """
 
