@@ -99,7 +99,7 @@
   - Add clear_far_dte method to clear far DTE input field
   - _Requirements: 2.4, 2.6, 3.6_
 
-- [-] 13. Integrate ruler into main window
+- [x] 13. Integrate ruler into main window
   - Modify src/ui/main_window.py
   - Create ExpiryDateRuler instance in setup_ui method
   - Add ruler to main layout at position 0 (top of window)
@@ -108,7 +108,7 @@
   - Connect selection_error signal to on_ruler_error handler
   - _Requirements: 1.1_
 
-- [ ] 14. Implement main window signal handlers
+- [-] 14. Implement main window signal handlers
   - Implement on_near_expiry_selected handler in main window
   - Call input_panel.set_near_dte with DTE value
   - Display info message in status panel with selected date and DTE
