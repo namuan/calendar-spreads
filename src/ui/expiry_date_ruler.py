@@ -12,7 +12,7 @@ from datetime import datetime as _dt
 from time import monotonic
 from typing import TYPE_CHECKING, Protocol, cast, no_type_check, override
 
-from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
@@ -43,6 +43,9 @@ class ExpiryDateRuler(QWidget):
 
     MARKER_RADIUS: int = 8
     MARKER_SPACING: int = 60
+    MARKER_SPACING_MAX: int = 120
+    HOVER_ANIM_INTERVAL_MS: int = 16
+    HOVER_ANIM_STEP: float = 0.15
 
     NEAR_COLOR: QColor = QColor(100, 150, 255)
     FAR_COLOR: QColor = QColor(255, 150, 100)
@@ -62,6 +65,10 @@ class ExpiryDateRuler(QWidget):
         self.CLICK_DEBOUNCE_MS: int = 150
         self._last_click_time: float = 0.0
         self.setMouseTracking(True)
+        self._hover_alpha: dict[datetime, float] = {}
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setInterval(int(self.HOVER_ANIM_INTERVAL_MS))
+        self._hover_timer.timeout.connect(self._on_hover_tick)  # type: ignore[reportUnknownMemberType,reportCallIssue]
 
     class _ExpiryDatesWorker(QObject):
         dates_ready = pyqtSignal(object)
@@ -95,11 +102,18 @@ class ExpiryDateRuler(QWidget):
             painter.drawEllipse(marker.rect)
             return
         if marker.state is MarkerState.HOVER:
-            color = self.HOVER_COLOR
-            painter.setPen(QPen(Qt.PenStyle.NoPen))
-            painter.setBrush(QBrush(color))
-            painter.drawEllipse(marker.rect)
-            return
+            alpha = float(self._hover_alpha.get(marker.date, 0.0))
+            if alpha > 0.0:
+                color = QColor(
+                    self.HOVER_COLOR.red(),
+                    self.HOVER_COLOR.green(),
+                    self.HOVER_COLOR.blue(),
+                    int(255 * max(0.0, min(alpha, 1.0))),
+                )
+                painter.setPen(QPen(Qt.PenStyle.NoPen))
+                painter.setBrush(QBrush(color))
+                painter.drawEllipse(marker.rect)
+                return
         color = self.UNSELECTED_COLOR
         painter.setPen(QPen(color, 2))
         painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
@@ -277,6 +291,7 @@ class ExpiryDateRuler(QWidget):
         else:
             span = max(right - left, 0)
             spacing = max(self.MARKER_SPACING, span // (n - 1))
+            spacing = min(spacing, self.MARKER_SPACING_MAX)
             max_span = spacing * (n - 1)
             start = left + max((span - max_span) // 2, 0)
             xs = [start + i * spacing for i in range(n)]
@@ -339,7 +354,6 @@ class ExpiryDateRuler(QWidget):
         if self.hover_date is not None:
             prev = self.markers.get(self.hover_date)
             if prev and prev.state is MarkerState.HOVER:
-                prev.state = MarkerState.UNSELECTED
                 changed = True
             self.hover_date = None
         QToolTip.hideText()
@@ -354,7 +368,14 @@ class ExpiryDateRuler(QWidget):
         dte_val = self.calculate_dte(date)
         tip = f"{full_date}\nDTE: {int(dte_val)}"
         base = self.mapToGlobal(marker.position)
-        global_pos = QPoint(int(base.x()), int(base.y() - (self.MARKER_RADIUS * 3)))
+        fm = self.fontMetrics()
+        tip_h = int(fm.height() * 2 + 8)
+        top = self.mapToGlobal(QPoint(0, 0)).y()
+        bottom = self.mapToGlobal(QPoint(0, self.height())).y()
+        above_y = int(base.y() - self.MARKER_RADIUS - tip_h - 6)
+        below_y = int(base.y() + self.MARKER_RADIUS + 6)
+        y = above_y if above_y > top else min(below_y, bottom - tip_h)
+        global_pos = QPoint(int(base.x() + 8), int(y))
         QToolTip.showText(global_pos, tip, self)
 
     def _apply_hover(self, date: datetime) -> bool:
@@ -364,6 +385,10 @@ class ExpiryDateRuler(QWidget):
             marker.state = MarkerState.HOVER
             changed = True
         self.hover_date = date
+        if date not in self._hover_alpha:
+            self._hover_alpha[date] = 0.0
+        if not self._hover_timer.isActive():
+            self._hover_timer.start()
         return changed
 
     @override
@@ -396,6 +421,30 @@ class ExpiryDateRuler(QWidget):
         self.calculate_marker_positions()
         self.update()
         super().resizeEvent(a0)
+
+    def _on_hover_tick(self) -> None:
+        changed = False
+        current = self.hover_date
+        for d, m in list(self.markers.items()):
+            if m.state is MarkerState.HOVER:
+                target = 1.0 if d == current else 0.0
+                cur = float(self._hover_alpha.get(d, 0.0))
+                if target > cur:
+                    cur = min(1.0, cur + float(self.HOVER_ANIM_STEP))
+                elif target < cur:
+                    cur = max(0.0, cur - float(self.HOVER_ANIM_STEP))
+                prev = self._hover_alpha.get(d)
+                self._hover_alpha[d] = cur
+                if prev != cur:
+                    changed = True
+                if cur <= 0.0 and d != current:
+                    m.state = MarkerState.UNSELECTED
+                    self._hover_alpha.pop(d, None)
+                    changed = True
+        if not current and not self._hover_alpha:
+            self._hover_timer.stop()
+        if changed:
+            self.update()
 
     def deselect_date(self, date: datetime) -> None:
         marker = self.markers.get(date)
