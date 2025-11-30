@@ -16,7 +16,7 @@
   - Add error handling for yfinance connection failures
   - _Requirements: 1.2, 1.3, 6.1, 6.5_
 
-- [ ] 3. Implement basic expiry date ruler widget structure
+- [x] 3. Implement basic expiry date ruler widget structure
   - Create src/ui/expiry_date_ruler.py
   - Implement ExpiryDateRuler class inheriting from QWidget
   - Define signals: near_expiry_selected, far_expiry_selected, selection_error
