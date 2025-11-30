@@ -108,7 +108,7 @@
   - Connect selection_error signal to on_ruler_error handler
   - _Requirements: 1.1_
 
-- [-] 14. Implement main window signal handlers
+- [x] 14. Implement main window signal handlers
   - Implement on_near_expiry_selected handler in main window
   - Call input_panel.set_near_dte with DTE value
   - Display info message in status panel with selected date and DTE
@@ -118,13 +118,13 @@
   - Implement on_ruler_error handler to display validation errors in status panel
   - _Requirements: 2.4, 2.6, 4.3_
 
-- [ ] 15. Implement ruler refresh on market data fetch
+- [x] 15. Implement ruler refresh on market data fetch
   - Modify main window's on_fetch_data_clicked or data retrieval completion handler
   - Call expiry_ruler.refresh_dates() when market data is fetched
   - Ensure refresh happens on background thread to avoid UI blocking
   - _Requirements: 6.1_
 
-- [ ] 16. Add error handling and edge cases
+- [-] 16. Add error handling and edge cases
   - Handle empty expiry dates list gracefully
   - Handle widget resize events by recalculating marker positions
   - Add debouncing for rapid clicks

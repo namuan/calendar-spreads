@@ -128,7 +128,6 @@ class SpreadModelerWindow(QMainWindow):
         if not self.validate_inputs():
             return
         self.status_panel.show_info("Fetching SPY/VIX and options data...")
-        self.expiry_ruler.refresh_dates()
         self.input_panel.set_enabled(enabled=False)
         self.data_panel.clear_display()
         self.chart_panel.clear_charts()
@@ -216,6 +215,7 @@ class SpreadModelerWindow(QMainWindow):
             payoff = calc.calculate_all_payoffs(m, self._current_params, o)
             self.chart_panel.plot_payoffs(payoff)
             self.status_panel.show_success("Data retrieval complete")
+            self.expiry_ruler.refresh_dates()
         except PricingError as exc:
             self.status_panel.show_error(str(exc))
             self.chart_panel.clear_charts()
