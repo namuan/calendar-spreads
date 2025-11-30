@@ -1,12 +1,12 @@
 # Implementation Plan
 
-- [ ] 1. Implement data models for ruler components
+- [x] 1. Implement data models for ruler components
   - Add MarkerState enum to src/models/data_models.py
   - Add DateMarker dataclass with date, position, rect, label, dte, and state fields
   - Add ExpirySelection dataclass with date, date_string, dte, and selection_type fields
   - _Requirements: 1.4, 1.5, 2.3, 3.1, 3.2_
 
-- [ ] 2. Implement expiry date fetcher utility
+- [x] 2. Implement expiry date fetcher utility
   - Create src/data/expiry_date_fetcher.py
   - Implement ExpiryDateFetcher class with caching mechanism
   - Implement fetch_expiry_dates method to retrieve dates from yfinance
@@ -15,10 +15,6 @@
   - Add cache validation with 1-hour cache duration
   - Add error handling for yfinance connection failures
   - _Requirements: 1.2, 1.3, 6.1, 6.5_
-
-- [ ]* 2.1 Write property test for minimum date range
-  - **Property 1: Minimum date range coverage**
-  - **Validates: Requirements 1.3**
 
 - [ ] 3. Implement basic expiry date ruler widget structure
   - Create src/ui/expiry_date_ruler.py
