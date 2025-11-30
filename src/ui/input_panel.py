@@ -238,3 +238,19 @@ class InputPanel(QWidget):
             self._validate_inputs()  # Re-validate to set correct button state
         else:
             self.fetch_button.setEnabled(False)
+
+    def set_near_dte(self, dte: int) -> None:
+        self.near_dte_input.setValue(int(dte))
+        self._validate_inputs()
+
+    def set_far_dte(self, dte: int) -> None:
+        self.far_dte_input.setValue(int(dte))
+        self._validate_inputs()
+
+    def clear_near_dte(self) -> None:
+        self.near_dte_input.setValue(self.near_dte_input.minimum())
+        self._validate_inputs()
+
+    def clear_far_dte(self) -> None:
+        self.far_dte_input.setValue(self.far_dte_input.minimum())
+        self._validate_inputs()

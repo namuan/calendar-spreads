@@ -9,13 +9,14 @@ state, visual constants, and constructor.
 from __future__ import annotations
 
 from datetime import datetime as _dt
-from typing import TYPE_CHECKING, Protocol, cast, override
+from typing import TYPE_CHECKING, Protocol, cast, no_type_check, override
 
-from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from src.data.expiry_date_fetcher import ExpiryDateFetcher
+from src.data.market_data_fetcher import DataFetchError
 from src.models.data_models import DateMarker, MarkerState
 
 if TYPE_CHECKING:
@@ -35,6 +36,9 @@ class ExpiryDateRuler(QWidget):
     near_expiry_selected = pyqtSignal(str, int)
     far_expiry_selected = pyqtSignal(str, int)
     selection_error = pyqtSignal(str)
+    refresh_error = pyqtSignal(str)
+    near_expiry_cleared = pyqtSignal()
+    far_expiry_cleared = pyqtSignal()
 
     MARKER_RADIUS: int = 8
     MARKER_SPACING: int = 60
@@ -51,7 +55,26 @@ class ExpiryDateRuler(QWidget):
         self.far_date: datetime | None = None
         self.markers: dict[datetime, DateMarker] = {}
         self.hover_date: datetime | None = None
+        self._is_loading: bool = False
         self.setMouseTracking(True)
+
+    class _ExpiryDatesWorker(QObject):
+        dates_ready = pyqtSignal(object)
+        error_occurred = pyqtSignal(str)
+
+        def __init__(self, *, symbol: str = "SPY", min_days: int = 90) -> None:
+            super().__init__()
+            self._symbol = symbol
+            self._min_days = int(min_days)
+
+        @no_type_check
+        def run(self) -> None:
+            try:
+                fetcher = ExpiryDateFetcher(self._symbol)
+                dates = fetcher.fetch_expiry_dates(min_days=self._min_days)
+                self.dates_ready.emit(dates)
+            except DataFetchError as exc:
+                self.error_occurred.emit(str(exc))
 
     def _draw_marker(self, painter: QPainter, marker: DateMarker) -> None:
         if marker.state is MarkerState.NEAR_SELECTED:
@@ -111,12 +134,92 @@ class ExpiryDateRuler(QWidget):
             self._draw_marker(painter, m)
             self._draw_label(painter, m)
 
+        if self._is_loading:
+            painter.setPen(QPen(Qt.PenStyle.NoPen))
+            painter.setBrush(QBrush(QColor(240, 240, 240, 180)))
+            painter.drawRect(0, 0, self.width(), self.height())
+            painter.setPen(QPen(QColor(80, 80, 80)))
+            f = painter.font()
+            f.setPointSize(10)
+            painter.setFont(f)
+            text = "Loading expiry dates..."
+            fm = painter.fontMetrics()
+            tw = fm.horizontalAdvance(text)
+            th = fm.height()
+            x = max((self.width() - tw) // 2, 0)
+            y = max((self.height() + th) // 2, 0)
+            painter.drawText(x, y, text)
+
     def fetch_expiry_dates(self) -> None:
         fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
         dates = fetcher_typed.fetch_expiry_dates(min_days=90)
         self.expiry_dates = dates
         self.calculate_marker_positions()
         self.update()
+
+    def _restore_selections(
+        self,
+        prev_near: datetime | None,
+        prev_far: datetime | None,
+    ) -> None:
+        if prev_near and prev_near in self.expiry_dates:
+            self.near_date = prev_near
+            m = self.markers.get(prev_near)
+            if m:
+                m.state = MarkerState.NEAR_SELECTED
+                self.near_expiry_selected.emit(
+                    prev_near.strftime("%B %d, %Y"), int(m.dte)
+                )
+        elif self.near_date is not None:
+            self.near_date = None
+            self.near_expiry_cleared.emit()
+        if prev_far and prev_far in self.expiry_dates:
+            self.far_date = prev_far
+            m2 = self.markers.get(prev_far)
+            if m2:
+                m2.state = MarkerState.FAR_SELECTED
+                self.far_expiry_selected.emit(
+                    prev_far.strftime("%B %d, %Y"), int(m2.dte)
+                )
+        elif self.far_date is not None:
+            self.far_date = None
+            self.far_expiry_cleared.emit()
+
+    def refresh_dates(self) -> None:
+        if self._is_loading:
+            return
+        prev_near = self.near_date
+        prev_far = self.far_date
+        self._is_loading = True
+        self.update()
+        thread = QThread(self)
+        worker = self._ExpiryDatesWorker(symbol="SPY", min_days=90)
+        worker.moveToThread(thread)
+
+        def on_ready(dates_obj: object) -> None:
+            self._is_loading = False
+            dates = (
+                cast("list[datetime]", dates_obj) if isinstance(dates_obj, list) else []
+            )
+            if dates:
+                self.expiry_dates = dates
+                self.calculate_marker_positions()
+                self._restore_selections(prev_near, prev_far)
+                self.update()
+            else:
+                self.refresh_error.emit("No expiry dates available")
+            thread.quit()
+
+        def on_error(msg: str) -> None:
+            self._is_loading = False
+            self.refresh_error.emit(msg)
+            self.update()
+            thread.quit()
+
+        thread.started.connect(worker.run, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
+        worker.dates_ready.connect(on_ready, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
+        worker.error_occurred.connect(on_error, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
+        thread.start()
 
     @staticmethod
     def calculate_dte(expiry_date: datetime) -> int:
@@ -176,6 +279,8 @@ class ExpiryDateRuler(QWidget):
 
     @override
     def mousePressEvent(self, a0: QMouseEvent | None) -> None:
+        if self._is_loading:
+            return
         if a0 is None:
             return
         if a0.button() != Qt.MouseButton.LeftButton:
@@ -222,6 +327,8 @@ class ExpiryDateRuler(QWidget):
 
     @override
     def mouseMoveEvent(self, a0: QMouseEvent | None) -> None:
+        if self._is_loading:
+            return
         if a0 is None:
             return
         pos = a0.position().toPoint()

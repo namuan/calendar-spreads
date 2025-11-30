@@ -75,7 +75,7 @@
   - Implement leaveEvent to hide tooltip when mouse leaves widget
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-- [-] 10. Implement ruler refresh functionality
+- [x] 10. Implement ruler refresh functionality
   - Implement refresh_dates method to re-fetch expiration dates
   - Display loading indicator during fetch operation
   - Maintain current selections if dates are still available after refresh
@@ -83,7 +83,7 @@
   - Handle refresh errors by retaining previous dates and displaying error message
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 11. Implement deselection and clear functionality
+- [-] 11. Implement deselection and clear functionality
   - Implement deselect_date method to remove selection
   - Update marker state to UNSELECTED
   - Emit signal to clear corresponding DTE input field

@@ -13,6 +13,7 @@ from src.pricing.pricing_engine import OptionsPricingEngine
 from src.pricing.spread_calculator import SpreadCalculator
 from src.ui.chart_display_panel import ChartDisplayPanel
 from src.ui.data_display_panel import DataDisplayPanel
+from src.ui.expiry_date_ruler import ExpiryDateRuler
 from src.ui.input_panel import InputPanel
 from src.ui.status_message_panel import StatusMessagePanel
 from src.workers import DataWorker
@@ -33,6 +34,7 @@ class SpreadModelerWindow(QMainWindow):
         self.data_panel = DataDisplayPanel(self)
         self.chart_panel = ChartDisplayPanel(self)
         self.status_panel = StatusMessagePanel(self)
+        self.expiry_ruler = ExpiryDateRuler(self)
 
         self._threads: list[QThread] = []
         self._current_params: SpreadParams | None = None
@@ -47,6 +49,7 @@ class SpreadModelerWindow(QMainWindow):
         content_layout.addLayout(left_layout, stretch=0)
         content_layout.addWidget(self.chart_panel, stretch=1)
 
+        main_layout.insertWidget(0, self.expiry_ruler)
         main_layout.addLayout(content_layout)
         main_layout.addWidget(self.status_panel)
 
@@ -54,10 +57,30 @@ class SpreadModelerWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self._connect_signals()
+        self.expiry_ruler.refresh_dates()
 
     def _connect_signals(self) -> None:
         self.input_panel.parameters_changed.connect(self._on_parameters_changed)  # type: ignore[reportUnknownMemberType]
         self.input_panel.fetch_requested.connect(self._on_fetch_requested)  # type: ignore[reportUnknownMemberType]
+
+        def on_near(date_str: str, dte: int) -> None:
+            self.input_panel.set_near_dte(int(dte))
+            self.status_panel.show_info(
+                f"Near dated expiry selected: {date_str} ({int(dte)} DTE)"
+            )
+
+        def on_far(date_str: str, dte: int) -> None:
+            self.input_panel.set_far_dte(int(dte))
+            self.status_panel.show_info(
+                f"Far dated expiry selected: {date_str} ({int(dte)} DTE)"
+            )
+
+        self.expiry_ruler.near_expiry_selected.connect(on_near)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.far_expiry_selected.connect(on_far)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.selection_error.connect(self.status_panel.show_error)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_error.connect(self.status_panel.show_error)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.near_expiry_cleared.connect(self.input_panel.clear_near_dte)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.far_expiry_cleared.connect(self.input_panel.clear_far_dte)  # type: ignore[reportUnknownMemberType]
 
     def validate_inputs(self) -> bool:
         params = self.input_panel.get_parameters()
@@ -99,6 +122,7 @@ class SpreadModelerWindow(QMainWindow):
         if not self.validate_inputs():
             return
         self.status_panel.show_info("Fetching SPY/VIX and options data...")
+        self.expiry_ruler.refresh_dates()
         self.input_panel.set_enabled(enabled=False)
         self.data_panel.clear_display()
         self.chart_panel.clear_charts()
