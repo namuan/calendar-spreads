@@ -3,7 +3,10 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import datetime, timedelta
 import importlib
-from typing import no_type_check
+from typing import TYPE_CHECKING, no_type_check
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 from src.data.market_data_fetcher import DataFetchError
 
@@ -17,37 +20,85 @@ class ExpiryDateFetcher:
         self.cache_duration = timedelta(hours=1)
 
     @no_type_check
-    def fetch_expiry_dates(self, min_days: int = 90) -> list[datetime]:
+    def fetch_expiry_dates(
+        self,
+        min_days: int = 0,
+        progress_callback: Callable[[str], None] | None = None,
+    ) -> list[datetime]:
+        """Fetch expiry dates from yfinance with optional progress reporting.
+
+        Args:
+            min_days: Minimum days to expiry to include (0 = include all)
+            progress_callback: Optional callback for progress updates
+
+        Returns:
+            List of datetime objects representing expiry dates
+        """
+
+        def report(msg: str) -> None:
+            if progress_callback:
+                progress_callback(msg)
+
         if self._is_cache_valid():
+            report(f"Using cached expiry dates ({len(self._cache or [])} dates)")
             return self._cache or []
+
         try:
-            dates = self._generate_weekday_expiries(int(min_days))
+            report(f"Connecting to yfinance for {self.symbol}...")
+            date_strings = self._fetch_from_yfinance(progress_callback)
+
+            report(f"Parsing {len(date_strings)} expiry dates...")
+            dates = self._parse_dates(date_strings)
+
+            if min_days > 0:
+                report(f"Filtering dates with minimum {min_days} DTE...")
+                dates = self._filter_dates(dates, min_days)
+
+            report(f"Caching {len(dates)} expiry dates...")
             self._cache = dates
             self._cache_timestamp = datetime.utcnow()
+
+            report(f"Loaded {len(dates)} expiry dates for {self.symbol}")
             return dates
         except DataFetchError:
             if self._cache:
+                report("Using cached data due to fetch error")
                 return self._cache
             raise
         except Exception as exc:
             if self._cache:
+                report("Using cached data due to error")
                 return self._cache
             raise DataFetchError(
                 f"Failed to fetch expiration dates for {self.symbol}"
             ) from exc
 
     @no_type_check
-    def _fetch_from_yfinance(self) -> list[str]:
+    def _fetch_from_yfinance(
+        self,
+        progress_callback: Callable[[str], None] | None = None,
+    ) -> list[str]:
+        def report(msg: str) -> None:
+            if progress_callback:
+                progress_callback(msg)
+
         try:
+            report("Importing yfinance module...")
             yf = importlib.import_module("yfinance")
         except Exception as exc:
             raise DataFetchError("yfinance is not available") from exc
 
         try:
+            report(f"Creating ticker for {self.symbol}...")
             ticker = yf.Ticker(self.symbol)
+
+            report(f"Fetching options chain for {self.symbol}...")
             opts = list(ticker.options)
+
             if not opts:
                 raise DataFetchError(f"No expiries available for {self.symbol}")
+
+            report(f"Retrieved {len(opts)} expiry dates from yfinance")
             return opts
         except DataFetchError:
             raise

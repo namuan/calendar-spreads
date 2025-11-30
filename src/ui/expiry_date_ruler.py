@@ -97,7 +97,7 @@ class ExpiryDateRuler(QWidget):
         error_occurred = pyqtSignal(str)
         progress_update = pyqtSignal(str)
 
-        def __init__(self, *, symbol: str = "SPY", min_days: int = 90) -> None:
+        def __init__(self, *, symbol: str = "SPY", min_days: int = 0) -> None:
             super().__init__()
             self._symbol = symbol
             self._min_days = int(min_days)
@@ -110,14 +110,23 @@ class ExpiryDateRuler(QWidget):
                 self._min_days,
             )
             try:
-                self.progress_update.emit("Fetching expiry dates...")
+                self.progress_update.emit("Initializing expiry date fetch...")
                 _log.info("[Worker] Creating ExpiryDateFetcher...")
                 fetcher = ExpiryDateFetcher(self._symbol)
+
+                # Define progress callback that emits signals
+                def on_progress(msg: str) -> None:
+                    _log.info("[Worker] Progress: %s", msg)
+                    self.progress_update.emit(msg)
+
                 _log.info(
                     "[Worker] Calling fetch_expiry_dates(min_days=%s)...",
                     self._min_days,
                 )
-                dates = fetcher.fetch_expiry_dates(min_days=self._min_days)
+                dates = fetcher.fetch_expiry_dates(
+                    min_days=self._min_days,
+                    progress_callback=on_progress,
+                )
                 _log.info(
                     "[Worker] fetch_expiry_dates returned %d dates",
                     len(dates) if dates else 0,
@@ -125,9 +134,9 @@ class ExpiryDateRuler(QWidget):
                 if not dates:
                     _log.warning("[Worker] No dates returned, raising DataFetchError")
                     raise DataFetchError(
-                        f"No expiration dates >= {int(self._min_days)} days available for {self._symbol}"
+                        f"No expiration dates available for {self._symbol}"
                     )
-                self.progress_update.emit(f"Ready: {len(dates)} expiry dates.")
+                self.progress_update.emit(f"Loaded {len(dates)} expiry dates")
                 _log.info(
                     "[Worker] Emitting dates_ready signal with %d dates", len(dates)
                 )
@@ -324,10 +333,12 @@ class ExpiryDateRuler(QWidget):
         prev_near = self.near_date
         prev_far = self.far_date
         self._is_loading = True
-        self.refresh_started.emit("Loading expiry dates...")
+        self._scroll_offset = 0  # Reset scroll position when refreshing
+        self.refresh_started.emit("Initializing expiry date fetch...")
         self.update()
         thread = QThread(self)
-        worker = self._ExpiryDatesWorker(symbol="SPY", min_days=90)
+        # Use min_days=0 to get all available expiry dates from yfinance
+        worker = self._ExpiryDatesWorker(symbol="SPY", min_days=0)
         _log.info(
             "[refresh_dates] Created worker=%s, thread=%s", id(worker), id(thread)
         )
