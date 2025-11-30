@@ -7,8 +7,10 @@ for representing spread parameters, market data, options data, and payoff curves
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 
 import numpy as np
+from PyQt6.QtCore import QPoint, QRect
 
 
 @dataclass
@@ -107,3 +109,28 @@ class PayoffData:
     t0_payoff: PayoffCurve
     near_expiry_payoff: PayoffCurve
     current_spy_price: float
+
+
+class MarkerState(Enum):
+    UNSELECTED = "unselected"
+    NEAR_SELECTED = "near_selected"
+    FAR_SELECTED = "far_selected"
+    HOVER = "hover"
+
+
+@dataclass
+class DateMarker:
+    date: datetime
+    position: QPoint
+    rect: QRect
+    label: str
+    dte: int
+    state: MarkerState
+
+
+@dataclass
+class ExpirySelection:
+    date: datetime
+    date_string: str
+    dte: int
+    selection_type: str
