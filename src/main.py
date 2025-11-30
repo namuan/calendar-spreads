@@ -5,11 +5,13 @@ This module initializes the PyQt6 application and creates the main window.
 """
 
 import sys
+
 from PyQt6.QtWidgets import QApplication
+
 from src.ui.main_window import SpreadModelerWindow
 
 
-def main():
+def main() -> None:
     """
     Initialize and run the SPY Spread Modeler application.
     

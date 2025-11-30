@@ -11,8 +11,9 @@
 # Unignore files
 !.gitignore
 !README.md
-!calendar_spread_interactive.py
-!caldiag-simulator.py
+!.pre-commit-config.yaml
+!pyproject.toml
+!Makefile
 !spy_spread_modeler.py
 
 # Python

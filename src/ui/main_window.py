@@ -5,7 +5,7 @@ This module will contain the SpreadModelerWindow class that manages
 the overall application layout and UI components.
 """
 
-from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QLabel
+from PyQt6.QtWidgets import QLabel, QMainWindow, QVBoxLayout, QWidget
 
 
 class SpreadModelerWindow(QMainWindow):
@@ -15,7 +15,7 @@ class SpreadModelerWindow(QMainWindow):
     This is a placeholder implementation that will be expanded in later tasks.
     """
     
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the main window."""
         super().__init__()
         self.setWindowTitle("SPY Spread Modeler")

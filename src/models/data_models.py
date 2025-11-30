@@ -7,6 +7,7 @@ for representing spread parameters, market data, options data, and payoff curves
 
 from dataclasses import dataclass
 from datetime import datetime
+
 import numpy as np
 
 
