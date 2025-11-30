@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from contextlib import suppress
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, cast, no_type_check, override
 
-from PyQt6.QtCore import QThread
+from PyQt6.QtCore import Qt, QThread
 from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
 
 from src.models.data_models import SpreadParams
@@ -94,6 +94,7 @@ class SpreadModelerWindow(QMainWindow):
     def _on_parameters_changed(self, _params: dict[str, int | float]) -> None:
         self.validate_inputs()
 
+    @no_type_check
     def _on_fetch_requested(self, _params: dict[str, int | float]) -> None:
         if not self.validate_inputs():
             return
@@ -130,19 +131,35 @@ class SpreadModelerWindow(QMainWindow):
         def on_progress(msg: str) -> None:
             self.status_panel.show_info(msg)
 
-        thread.started.connect(worker.run)  # type: ignore[reportUnknownMemberType]
-        worker.data_ready.connect(on_ready)  # type: ignore[reportUnknownMemberType]
-        worker.error_occurred.connect(on_error)  # type: ignore[reportUnknownMemberType]
-        worker.progress_update.connect(on_progress)  # type: ignore[reportUnknownMemberType]
+        thread.started.connect(
+            worker.run,
+            Qt.ConnectionType.QueuedConnection,
+        )
+        worker.data_ready.connect(
+            on_ready,
+            Qt.ConnectionType.QueuedConnection,
+        )
+        worker.error_occurred.connect(
+            on_error,
+            Qt.ConnectionType.QueuedConnection,
+        )
+        worker.progress_update.connect(
+            on_progress,
+            Qt.ConnectionType.QueuedConnection,
+        )
 
         def on_finished() -> None:
+            with suppress(Exception):
+                worker.data_ready.disconnect(on_ready)  # type: ignore[reportUnknownMemberType]
+                worker.error_occurred.disconnect(on_error)  # type: ignore[reportUnknownMemberType]
+                worker.progress_update.disconnect(on_progress)  # type: ignore[reportUnknownMemberType]
             worker.deleteLater()
             thread.deleteLater()
             with suppress(ValueError):
                 self._threads.remove(thread)
             self.input_panel.set_enabled(enabled=True)
 
-        thread.finished.connect(on_finished)  # type: ignore[reportUnknownMemberType]
+        thread.finished.connect(on_finished)
 
         self._threads.append(thread)
         thread.start()
