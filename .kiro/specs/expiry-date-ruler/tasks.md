@@ -25,21 +25,13 @@
   - Implement __init__ method with parent parameter
   - _Requirements: 1.1, 3.1, 3.2_
 
-- [ ] 4. Implement date fetching and marker calculation
+- [-] 4. Implement date fetching and marker calculation
   - Implement fetch_expiry_dates method using ExpiryDateFetcher
   - Implement calculate_dte method to compute days between current date and expiry
   - Implement calculate_marker_positions to compute marker positions based on widget width
   - Create DateMarker instances for each expiry date with position, rect, label, and dte
   - Store markers in dictionary keyed by date
   - _Requirements: 1.2, 1.3, 1.4, 2.3_
-
-- [ ]* 4.1 Write property test for DTE calculation accuracy
-  - **Property 6: DTE calculation accuracy**
-  - **Validates: Requirements 2.3, 2.5**
-
-- [ ]* 4.2 Write property test for all dates displayed
-  - **Property 2: All fetched dates displayed**
-  - **Validates: Requirements 1.4**
 
 - [ ] 5. Implement custom painting for ruler and markers
   - Implement paintEvent method using QPainter
