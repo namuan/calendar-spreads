@@ -25,7 +25,7 @@
   - Implement __init__ method with parent parameter
   - _Requirements: 1.1, 3.1, 3.2_
 
-- [-] 4. Implement date fetching and marker calculation
+- [x] 4. Implement date fetching and marker calculation
   - Implement fetch_expiry_dates method using ExpiryDateFetcher
   - Implement calculate_dte method to compute days between current date and expiry
   - Implement calculate_marker_positions to compute marker positions based on widget width
@@ -33,7 +33,7 @@
   - Store markers in dictionary keyed by date
   - _Requirements: 1.2, 1.3, 1.4, 2.3_
 
-- [ ] 5. Implement custom painting for ruler and markers
+- [-] 5. Implement custom painting for ruler and markers
   - Implement paintEvent method using QPainter
   - Draw horizontal ruler line across widget
   - Implement _draw_marker method to draw circles based on marker state
@@ -42,14 +42,6 @@
   - Implement _draw_label method to draw date labels below markers
   - Enable antialiasing for smooth rendering
   - _Requirements: 1.4, 1.5, 3.1, 3.2, 3.3, 3.4_
-
-- [ ]* 5.1 Write property test for date label formatting
-  - **Property 3: Date label formatting consistency**
-  - **Validates: Requirements 1.5**
-
-- [ ]* 5.2 Write property test for marker color reflects state
-  - **Property 8: Marker color reflects selection state**
-  - **Validates: Requirements 3.1, 3.2, 3.4**
 
 - [ ] 6. Implement mouse interaction for date selection
   - Implement get_marker_at_position method for hit detection

@@ -9,10 +9,10 @@ state, visual constants, and constructor.
 from __future__ import annotations
 
 from datetime import datetime as _dt
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast, override
 
-from PyQt6.QtCore import QPoint, QRect, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
 from src.data.expiry_date_fetcher import ExpiryDateFetcher
@@ -20,6 +20,8 @@ from src.models.data_models import DateMarker, MarkerState
 
 if TYPE_CHECKING:
     from datetime import datetime
+
+    from PyQt6.QtGui import QPaintEvent
 
 
 class _ExpiryFetcherProto(Protocol):
@@ -48,6 +50,64 @@ class ExpiryDateRuler(QWidget):
         self.far_date: datetime | None = None
         self.markers: dict[datetime, DateMarker] = {}
         self.hover_date: datetime | None = None
+
+    def _draw_marker(self, painter: QPainter, marker: DateMarker) -> None:
+        if marker.state is MarkerState.NEAR_SELECTED:
+            color = self.NEAR_COLOR
+            painter.setPen(QPen(Qt.PenStyle.NoPen))
+            painter.setBrush(QBrush(color))
+            painter.drawEllipse(marker.rect)
+            return
+        if marker.state is MarkerState.FAR_SELECTED:
+            color = self.FAR_COLOR
+            painter.setPen(QPen(Qt.PenStyle.NoPen))
+            painter.setBrush(QBrush(color))
+            painter.drawEllipse(marker.rect)
+            return
+        if marker.state is MarkerState.HOVER:
+            color = self.HOVER_COLOR
+            painter.setPen(QPen(Qt.PenStyle.NoPen))
+            painter.setBrush(QBrush(color))
+            painter.drawEllipse(marker.rect)
+            return
+        color = self.UNSELECTED_COLOR
+        painter.setPen(QPen(color, 2))
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        painter.drawEllipse(marker.rect)
+
+    def _draw_label(self, painter: QPainter, marker: DateMarker) -> None:
+        font = painter.font()
+        font.setPointSize(9)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+        text_width = fm.horizontalAdvance(marker.label)
+        x = int(marker.position.x() - text_width // 2)
+        y = int(marker.position.y() + self.MARKER_RADIUS + 4 + fm.ascent())
+        painter.setPen(QPen(QColor(0, 0, 0)))
+        painter.drawText(x, y, marker.label)
+
+    @override
+    def paintEvent(self, a0: QPaintEvent | None) -> None:
+        super().paintEvent(a0)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, on=True)
+        self.calculate_marker_positions()
+        left = 20
+        right = max(self.width() - 20, left)
+        y = 30
+        if self.expiry_dates:
+            first = self.markers.get(self.expiry_dates[0])
+            if first:
+                y = int(first.position.y())
+        painter.setPen(QPen(self.UNSELECTED_COLOR, 1))
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        painter.drawLine(left, y, right, y)
+        for d in self.expiry_dates:
+            m = self.markers.get(d)
+            if not m:
+                continue
+            self._draw_marker(painter, m)
+            self._draw_label(painter, m)
 
     def fetch_expiry_dates(self) -> None:
         fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
