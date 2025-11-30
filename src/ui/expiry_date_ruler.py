@@ -21,7 +21,7 @@ from src.models.data_models import DateMarker, MarkerState
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from PyQt6.QtGui import QPaintEvent
+    from PyQt6.QtGui import QMouseEvent, QPaintEvent
 
 
 class _ExpiryFetcherProto(Protocol):
@@ -152,3 +152,71 @@ class ExpiryDateRuler(QWidget):
                 dte=dte,
                 state=MarkerState.UNSELECTED,
             )
+
+    def get_marker_at_position(self, pos: QPoint) -> datetime | None:
+        for date, marker in self.markers.items():
+            if (marker.position - pos).manhattanLength() <= int(self.MARKER_RADIUS + 5):
+                return date
+        return None
+
+    def validate_selection(self, *, date: datetime, is_far: bool) -> bool:
+        if not is_far:
+            return True
+        nd = self.near_date
+        if nd is None:
+            return True
+        if date <= nd:
+            self.selection_error.emit(
+                "Far dated expiry must be later than near dated expiry"
+            )
+            return False
+        return True
+
+    @override
+    def mousePressEvent(self, a0: QMouseEvent | None) -> None:
+        if a0 is None:
+            return
+        if a0.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(a0)
+            return
+        pos = a0.position().toPoint()
+        date = self.get_marker_at_position(pos)
+        if date is None:
+            super().mousePressEvent(a0)
+            return
+        self.select_date(date)
+
+    def select_date(self, date: datetime) -> None:
+        marker = self.markers.get(date)
+        if marker is None:
+            return
+        changed = False
+        if self.near_date is None and self.far_date is None:
+            self.near_date = date
+            marker.state = MarkerState.NEAR_SELECTED
+            self.near_expiry_selected.emit(date.strftime("%Y-%m-%d"), int(marker.dte))
+            changed = True
+        elif self.near_date is not None and self.far_date is None:
+            if date == self.near_date:
+                self.near_date = None
+                marker.state = MarkerState.UNSELECTED
+                changed = True
+            elif not self.validate_selection(date=date, is_far=True):
+                pass
+            else:
+                self.far_date = date
+                marker.state = MarkerState.FAR_SELECTED
+                self.far_expiry_selected.emit(
+                    date.strftime("%Y-%m-%d"), int(marker.dte)
+                )
+                changed = True
+        elif date == self.near_date:
+            self.near_date = None
+            marker.state = MarkerState.UNSELECTED
+            changed = True
+        elif date == self.far_date:
+            self.far_date = None
+            marker.state = MarkerState.UNSELECTED
+            changed = True
+        if changed:
+            self.update()

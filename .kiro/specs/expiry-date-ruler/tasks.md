@@ -33,7 +33,7 @@
   - Store markers in dictionary keyed by date
   - _Requirements: 1.2, 1.3, 1.4, 2.3_
 
-- [-] 5. Implement custom painting for ruler and markers
+- [x] 5. Implement custom painting for ruler and markers
   - Implement paintEvent method using QPainter
   - Draw horizontal ruler line across widget
   - Implement _draw_marker method to draw circles based on marker state
@@ -43,7 +43,7 @@
   - Enable antialiasing for smooth rendering
   - _Requirements: 1.4, 1.5, 3.1, 3.2, 3.3, 3.4_
 
-- [ ] 6. Implement mouse interaction for date selection
+- [x] 6. Implement mouse interaction for date selection
   - Implement get_marker_at_position method for hit detection
   - Implement mousePressEvent to handle clicks on markers
   - Implement select_date method to update selection state
@@ -53,43 +53,19 @@
   - Update marker state and trigger repaint after selection changes
   - _Requirements: 2.1, 2.2, 3.5_
 
-- [ ]* 6.1 Write property test for first click selects near
-  - **Property 4: First click selects near dated expiry**
-  - **Validates: Requirements 2.1**
-
-- [ ]* 6.2 Write property test for second click selects far
-  - **Property 5: Second click selects far dated expiry**
-  - **Validates: Requirements 2.2**
-
-- [ ]* 6.3 Write property test for toggle deselection
-  - **Property 10: Toggle deselection**
-  - **Validates: Requirements 3.5**
-
-- [ ] 7. Implement selection validation
+- [x] 7. Implement selection validation
   - Implement validate_selection method to check far > near constraint
   - Check if far dated selection is less than or equal to near dated selection
   - Emit selection_error signal with descriptive message for invalid selections
   - Prevent invalid selection from completing
   - _Requirements: 4.1, 4.2, 4.3_
 
-- [ ]* 7.1 Write property test for far date validation
-  - **Property 12: Far date validation**
-  - **Validates: Requirements 4.1, 4.2**
-
-- [ ]* 7.2 Write property test for validation error display
-  - **Property 13: Validation error display**
-  - **Validates: Requirements 4.3**
-
-- [ ] 8. Implement signal emission for selections
+- [-] 8. Implement signal emission for selections
   - Emit near_expiry_selected signal with date string and DTE when near date is selected
   - Emit far_expiry_selected signal with date string and DTE when far date is selected
   - Format date string for display (e.g., "December 15, 2024")
   - Include calculated DTE value in signal
   - _Requirements: 2.4, 2.6_
-
-- [ ]* 8.1 Write property test for DTE input field synchronization
-  - **Property 7: DTE input field synchronization**
-  - **Validates: Requirements 2.4, 2.6**
 
 - [ ] 9. Implement tooltip display on hover
   - Implement mouseMoveEvent to detect hover over markers
@@ -99,14 +75,6 @@
   - Implement leaveEvent to hide tooltip when mouse leaves widget
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-- [ ]* 9.1 Write property test for tooltip display
-  - **Property 15: Tooltip display on hover**
-  - **Validates: Requirements 5.1, 5.2, 5.3**
-
-- [ ]* 9.2 Write property test for tooltip hiding
-  - **Property 16: Tooltip hiding on mouse leave**
-  - **Validates: Requirements 5.4**
-
 - [ ] 10. Implement ruler refresh functionality
   - Implement refresh_dates method to re-fetch expiration dates
   - Display loading indicator during fetch operation
@@ -115,14 +83,6 @@
   - Handle refresh errors by retaining previous dates and displaying error message
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ]* 10.1 Write property test for selection persistence
-  - **Property 19: Selection persistence after refresh**
-  - **Validates: Requirements 6.2**
-
-- [ ]* 10.2 Write property test for deselection of removed dates
-  - **Property 20: Deselection of removed dates**
-  - **Validates: Requirements 6.3**
-
 - [ ] 11. Implement deselection and clear functionality
   - Implement deselect_date method to remove selection
   - Update marker state to UNSELECTED
@@ -130,10 +90,6 @@
   - Implement clear_selections method to reset all selections
   - Trigger repaint after deselection
   - _Requirements: 3.5, 3.6_
-
-- [ ]* 11.1 Write property test for deselection clears input
-  - **Property 11: Deselection clears input field**
-  - **Validates: Requirements 3.6**
 
 - [ ] 12. Update input panel with setter methods
   - Modify src/ui/input_panel.py
@@ -162,19 +118,11 @@
   - Implement on_ruler_error handler to display validation errors in status panel
   - _Requirements: 2.4, 2.6, 4.3_
 
-- [ ]* 14.1 Write property test for error recovery
-  - **Property 14: Error recovery on valid selection**
-  - **Validates: Requirements 4.4**
-
 - [ ] 15. Implement ruler refresh on market data fetch
   - Modify main window's on_fetch_data_clicked or data retrieval completion handler
   - Call expiry_ruler.refresh_dates() when market data is fetched
   - Ensure refresh happens on background thread to avoid UI blocking
   - _Requirements: 6.1_
-
-- [ ]* 15.1 Write property test for ruler refresh trigger
-  - **Property 18: Ruler refresh on market data fetch**
-  - **Validates: Requirements 6.1**
 
 - [ ] 16. Add error handling and edge cases
   - Handle empty expiry dates list gracefully
@@ -184,13 +132,6 @@
   - Display appropriate error messages for all error conditions
   - _Requirements: 1.2, 6.5_
 
-- [ ]* 16.1 Write unit tests for error conditions
-  - Test yfinance connection failure handling
-  - Test empty date list handling
-  - Test invalid date parsing
-  - Test rapid click debouncing
-  - _Requirements: 1.2, 6.5_
-
 - [ ] 17. Implement responsive layout and visual polish
   - Implement resizeEvent to recalculate marker positions on window resize
   - Ensure minimum and maximum marker spacing constraints
@@ -198,20 +139,3 @@
   - Ensure tooltip positioning doesn't obscure other markers
   - Add visual feedback for loading state during date fetch
   - _Requirements: 5.5, 6.4_
-
-- [ ]* 17.1 Write property test for tooltip positioning
-  - **Property 17: Tooltip positioning**
-  - **Validates: Requirements 5.5**
-
-- [ ]* 17.2 Write property test for loading indicator
-  - **Property 21: Loading indicator during refresh**
-  - **Validates: Requirements 6.4**
-
-- [ ] 18. Final integration testing and polish
-  - Test complete workflow: app start → ruler display → date selection → DTE update
-  - Test validation: attempt invalid far date selection → error displayed
-  - Test deselection: click selected marker → marker unselected → input cleared
-  - Test hover: hover over markers → tooltips display correctly
-  - Test refresh: fetch market data → ruler refreshes → selections maintained
-  - Verify all visual elements render correctly at different window sizes
-  - _Requirements: All_
