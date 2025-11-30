@@ -99,7 +99,7 @@
   - Generate profit/loss arrays across price range
   - _Requirements: 5.1, 5.2, 5.3, 6.1, 6.2, 6.3, 6.4_
 
-- [ ] 14. Implement spread calculator
+- [x] 14. Implement spread calculator
   - Create src/pricing/spread_calculator.py
   - Implement SpreadCalculator with pricing engine dependency
   - Implement generate_price_range method (20% below to 20% above)
@@ -107,7 +107,7 @@
   - Return PayoffData with both curves and current price
   - _Requirements: 5.3, 6.4_
 
-- [ ] 15. Wire up main window with worker threads
+- [x] 15. Wire up main window with worker threads
   - Connect InputPanel signals to main window
   - Implement on_fetch_data_clicked to create and start DataWorker
   - Use QThread with moveToThread pattern for worker

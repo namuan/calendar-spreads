@@ -91,7 +91,7 @@ class ChartDisplayPanel(QWidget):
         self.ax.set_xlabel("SPY Price")  # type: ignore[reportUnknownMemberType]
         self.ax.set_ylabel("Profit/Loss")  # type: ignore[reportUnknownMemberType]
         self.ax.legend(loc="best")  # type: ignore[reportUnknownMemberType]
-        self.ax.grid(b=True, linestyle=":", alpha=0.2)  # type: ignore[reportUnknownMemberType]
+        self.ax.grid(visible=True, linestyle=":", alpha=0.2)  # type: ignore[reportUnknownMemberType]
         self.ax.axhline(0.0, color="#808080", linewidth=1.0, linestyle="--", alpha=0.7)  # type: ignore[reportUnknownMemberType]
 
         self.canvas.draw_idle()

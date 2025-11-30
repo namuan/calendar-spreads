@@ -1,18 +1,25 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from contextlib import suppress
+from typing import TYPE_CHECKING, cast, override
 
+from PyQt6.QtCore import QThread
 from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
 
 from src.models.data_models import SpreadParams
+from src.pricing.black_scholes import BlackScholesPricingModel
+from src.pricing.pricing_engine import OptionsPricingEngine
+from src.pricing.spread_calculator import SpreadCalculator
 from src.ui.chart_display_panel import ChartDisplayPanel
 from src.ui.data_display_panel import DataDisplayPanel
 from src.ui.input_panel import InputPanel
 from src.ui.status_message_panel import StatusMessagePanel
+from src.workers import DataWorker
 
 if TYPE_CHECKING:
-    from PyQt6.QtCore import QThread
     from PyQt6.QtGui import QCloseEvent
+
+    from src.models.data_models import MarketData, OptionsData
 
 
 class SpreadModelerWindow(QMainWindow):
@@ -102,8 +109,53 @@ class SpreadModelerWindow(QMainWindow):
             return
         self.status_panel.show_info("Fetching SPY/VIX and options data...")
         self.input_panel.set_enabled(enabled=False)
-        self.status_panel.show_warning("Background data retrieval not yet implemented")
-        self.input_panel.set_enabled(enabled=True)
+        self.data_panel.clear_display()
+        self.chart_panel.clear_charts()
+
+        if self._current_params is None:
+            self.input_panel.set_enabled(enabled=True)
+            return
+        p = self._current_params
+
+        thread = QThread(self)
+        worker = DataWorker(
+            symbol="SPY",
+            near_dte=int(p.near_dte),
+            near_strike=float(p.near_strike),
+            far_dte=int(p.far_dte),
+            far_strike=float(p.far_strike),
+        )
+        worker.moveToThread(thread)
+
+        def on_ready(market: object, options: object) -> None:
+            self._on_data_received(market, options)
+            thread.quit()
+
+        def on_error(msg: str) -> None:
+            self.status_panel.show_error(msg)
+            self.data_panel.clear_display()
+            self.chart_panel.clear_charts()
+            thread.quit()
+
+        def on_progress(msg: str) -> None:
+            self.status_panel.show_info(msg)
+
+        thread.started.connect(worker.run)  # type: ignore[reportUnknownMemberType]
+        worker.data_ready.connect(on_ready)  # type: ignore[reportUnknownMemberType]
+        worker.error_occurred.connect(on_error)  # type: ignore[reportUnknownMemberType]
+        worker.progress_update.connect(on_progress)  # type: ignore[reportUnknownMemberType]
+
+        def on_finished() -> None:
+            worker.deleteLater()
+            thread.deleteLater()
+            with suppress(ValueError):
+                self._threads.remove(thread)
+            self.input_panel.set_enabled(enabled=True)
+
+        thread.finished.connect(on_finished)  # type: ignore[reportUnknownMemberType]
+
+        self._threads.append(thread)
+        thread.start()
 
     @override
     def closeEvent(self, a0: QCloseEvent | None) -> None:
@@ -112,3 +164,17 @@ class SpreadModelerWindow(QMainWindow):
             t.wait()
         self._threads.clear()
         super().closeEvent(a0)
+
+    def _on_data_received(self, market: object, options: object) -> None:
+        m = cast("MarketData", market)
+        o = cast("OptionsData", options)
+        self.data_panel.update_market_data(m)
+        self.data_panel.update_options_data(o)
+
+        engine = OptionsPricingEngine(BlackScholesPricingModel())
+        calc = SpreadCalculator(engine)
+        if self._current_params is None:
+            return
+        payoff = calc.calculate_all_payoffs(m, self._current_params, o)
+        self.chart_panel.plot_payoffs(payoff)
+        self.status_panel.show_success("Data retrieval complete")
