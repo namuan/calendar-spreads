@@ -14,13 +14,16 @@ class StatusMessagePanel(QWidget):
     scrollable text area that auto-scrolls to show the latest message.
     """
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, show_clear_button: bool = True
+    ) -> None:
         """Initialize the status message panel.
 
         Args:
             parent: Parent widget (optional)
         """
         super().__init__(parent)
+        self._show_clear_button = bool(show_clear_button)
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -30,21 +33,15 @@ class StatusMessagePanel(QWidget):
         # Create text display area
         self.text_display = QTextEdit()
         self.text_display.setReadOnly(True)
-        self.text_display.setMaximumHeight(150)
-        self.text_display.setMinimumHeight(100)
 
-        # Create button layout
-        button_layout = QHBoxLayout()
-
-        # Add clear button
-        self.clear_button = QPushButton("Clear Messages")
-        self.clear_button.clicked.connect(self.clear_messages)  # type: ignore[reportUnknownMemberType]
-        button_layout.addStretch()
-        button_layout.addWidget(self.clear_button)
-
-        # Add widgets to main layout
         layout.addWidget(self.text_display)
-        layout.addLayout(button_layout)
+        if self._show_clear_button:
+            button_layout = QHBoxLayout()
+            self.clear_button = QPushButton("Clear Messages")
+            self.clear_button.clicked.connect(self.clear_messages)  # type: ignore[reportUnknownMemberType]
+            button_layout.addStretch()
+            button_layout.addWidget(self.clear_button)
+            layout.addLayout(button_layout)
 
         layout.setContentsMargins(0, 0, 0, 0)
 

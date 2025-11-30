@@ -43,7 +43,13 @@ class SpreadModelerWindow(QMainWindow):
         self.input_panel = InputPanel(self)
         self.data_panel = DataDisplayPanel(self)
         self.chart_panel = ChartDisplayPanel(self)
-        self.status_panel = StatusMessagePanel(self)
+        self.status_panel = StatusMessagePanel(self, show_clear_button=False)
+        self.underlying_input = QLineEdit("SPY", self)
+        self.load_button = QPushButton("Load", self)
+        self.price_label = QLabel("Price: --", self)
+        self.vix_label = QLabel("VIX: --", self)
+        self.expiry_ruler = ExpiryDateRuler(self)
+        self.clear_messages_button: QPushButton | None = None
 
         self._threads: list[QThread] = []
         self._current_params: SpreadParams | None = None
@@ -56,44 +62,84 @@ class SpreadModelerWindow(QMainWindow):
 
     def setup_ui(self) -> None:
         central = QWidget(self)
-        main_layout = QVBoxLayout(central)
+        root_layout = QVBoxLayout(central)
+        root_layout.setContentsMargins(0, 0, 0, 0)
 
-        self.expiry_ruler = ExpiryDateRuler(self)
+        header_widget = self._create_header_widget()
+        top_container = self._create_top_container(header_widget)
+        middle_container = self._create_middle_container()
+        status_container = self._create_status_container()
+        bottom_container = self._create_bottom_container()
 
+        root_layout.addWidget(top_container)
+        root_layout.addWidget(middle_container)
+        root_layout.addWidget(status_container)
+        root_layout.addWidget(bottom_container)
+        root_layout.setStretch(0, 10)
+        root_layout.setStretch(1, 50)
+        root_layout.setStretch(2, 30)
+        root_layout.setStretch(3, 10)
+        central.setLayout(root_layout)
+        self.setCentralWidget(central)
+
+    def _create_header_widget(self) -> QWidget:
         header_widget = QWidget(self)
         header_layout = QHBoxLayout(header_widget)
         header_layout.setSpacing(8)
         header_layout.setContentsMargins(0, 0, 0, 0)
-        self.underlying_input = QLineEdit("SPY", header_widget)
+        self.underlying_input.setParent(header_widget)
         self.underlying_input.setMaxLength(10)
         fm = self.underlying_input.fontMetrics()
         approx_width = int(fm.averageCharWidth() * 10 + 24)
         min_width = int(fm.averageCharWidth() * 5 + 16)
         self.underlying_input.setFixedWidth(max(approx_width, min_width))
-        self.load_button = QPushButton("Load", header_widget)
+        self.load_button.setParent(header_widget)
         lb_fm = self.load_button.fontMetrics()
         self.load_button.setFixedWidth(int(lb_fm.horizontalAdvance("Load") + 16))
-        self.price_label = QLabel("Price: --", header_widget)
-        self.vix_label = QLabel("VIX: --", header_widget)
+        self.price_label.setParent(header_widget)
+        self.vix_label.setParent(header_widget)
         header_layout.addWidget(self.underlying_input)
         header_layout.addWidget(self.load_button)
         header_layout.addWidget(self.price_label)
         header_layout.addWidget(self.vix_label)
+        return header_widget
 
+    def _create_top_container(self, header_widget: QWidget) -> QWidget:
+        container = QWidget(self)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(header_widget)
+        layout.addWidget(self.expiry_ruler)
+        return container
+
+    def _create_middle_container(self) -> QWidget:
         content_layout = QHBoxLayout()
         left_layout = QVBoxLayout()
         left_layout.addWidget(self.input_panel)
         left_layout.addWidget(self.data_panel)
         content_layout.addLayout(left_layout, stretch=0)
         content_layout.addWidget(self.chart_panel, stretch=1)
+        container = QWidget(self)
+        container.setLayout(content_layout)
+        return container
 
-        main_layout.insertWidget(0, header_widget)
-        main_layout.insertWidget(1, self.expiry_ruler)
-        main_layout.addLayout(content_layout)
-        main_layout.addWidget(self.status_panel)
+    def _create_status_container(self) -> QWidget:
+        container = QWidget(self)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.status_panel)
+        return container
 
-        central.setLayout(main_layout)
-        self.setCentralWidget(central)
+    def _create_bottom_container(self) -> QWidget:
+        container = QWidget(self)
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addStretch()
+        self.clear_messages_button = QPushButton("Clear Messages", container)
+        layout.addWidget(self.clear_messages_button)
+        layout.addStretch()
+        self.clear_messages_button.clicked.connect(self.status_panel.clear_messages)  # type: ignore[reportUnknownMemberType]
+        return container
 
     def _connect_signals(self) -> None:
         self.input_panel.parameters_changed.connect(self._on_parameters_changed)  # type: ignore[reportUnknownMemberType]
