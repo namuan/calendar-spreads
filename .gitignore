@@ -12,6 +12,8 @@
 !.gitignore
 !README.md
 !calendar_spread_interactive.py
+!caldiag-simulator.py
+!spy_spread_modeler.py
 
 # Python
 __pycache__/
