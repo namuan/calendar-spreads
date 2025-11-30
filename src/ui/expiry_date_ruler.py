@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Protocol, cast, override
 
 from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QToolTip, QWidget
 
 from src.data.expiry_date_fetcher import ExpiryDateFetcher
 from src.models.data_models import DateMarker, MarkerState
@@ -21,6 +21,7 @@ from src.models.data_models import DateMarker, MarkerState
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from PyQt6.QtCore import QEvent
     from PyQt6.QtGui import QMouseEvent, QPaintEvent
 
 
@@ -50,6 +51,7 @@ class ExpiryDateRuler(QWidget):
         self.far_date: datetime | None = None
         self.markers: dict[datetime, DateMarker] = {}
         self.hover_date: datetime | None = None
+        self.setMouseTracking(True)
 
     def _draw_marker(self, painter: QPainter, marker: DateMarker) -> None:
         if marker.state is MarkerState.NEAR_SELECTED:
@@ -185,6 +187,61 @@ class ExpiryDateRuler(QWidget):
             super().mousePressEvent(a0)
             return
         self.select_date(date)
+
+    def _clear_hover(self) -> bool:
+        changed = False
+        if self.hover_date is not None:
+            prev = self.markers.get(self.hover_date)
+            if prev and prev.state is MarkerState.HOVER:
+                prev.state = MarkerState.UNSELECTED
+                changed = True
+            self.hover_date = None
+        QToolTip.hideText()
+        return changed
+
+    def _show_tooltip(self, date: datetime) -> None:
+        marker = self.markers.get(date)
+        if marker is None:
+            QToolTip.hideText()
+            return
+        full_date = date.strftime("%B %d, %Y")
+        dte_val = self.calculate_dte(date)
+        tip = f"{full_date}\nDTE: {int(dte_val)}"
+        base = self.mapToGlobal(marker.position)
+        global_pos = QPoint(int(base.x()), int(base.y() - (self.MARKER_RADIUS * 3)))
+        QToolTip.showText(global_pos, tip, self)
+
+    def _apply_hover(self, date: datetime) -> bool:
+        changed = False
+        marker = self.markers.get(date)
+        if marker and marker.state is MarkerState.UNSELECTED:
+            marker.state = MarkerState.HOVER
+            changed = True
+        self.hover_date = date
+        return changed
+
+    @override
+    def mouseMoveEvent(self, a0: QMouseEvent | None) -> None:
+        if a0 is None:
+            return
+        pos = a0.position().toPoint()
+        date = self.get_marker_at_position(pos)
+        if date is None:
+            if self._clear_hover():
+                self.update()
+            return
+        self._show_tooltip(date)
+        if self.hover_date != date:
+            changed = self._clear_hover()
+            changed |= self._apply_hover(date)
+            if changed:
+                self.update()
+
+    @override
+    def leaveEvent(self, a0: QEvent | None) -> None:
+        if self._clear_hover():
+            self.update()
+        super().leaveEvent(a0)
 
     def select_date(self, date: datetime) -> None:
         marker = self.markers.get(date)

@@ -67,7 +67,7 @@
   - Include calculated DTE value in signal
   - _Requirements: 2.4, 2.6_
 
-- [ ] 9. Implement tooltip display on hover
+- [x] 9. Implement tooltip display on hover
   - Implement mouseMoveEvent to detect hover over markers
   - Use get_marker_at_position to find hovered marker
   - Display QToolTip with full date format and DTE value
@@ -75,7 +75,7 @@
   - Implement leaveEvent to hide tooltip when mouse leaves widget
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-- [ ] 10. Implement ruler refresh functionality
+- [-] 10. Implement ruler refresh functionality
   - Implement refresh_dates method to re-fetch expiration dates
   - Display loading indicator during fetch operation
   - Maintain current selections if dates are still available after refresh
