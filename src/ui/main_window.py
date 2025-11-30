@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
 
 from src.models.data_models import SpreadParams
 from src.pricing.black_scholes import BlackScholesPricingModel
+from src.pricing.payoff_calculator import PricingError
 from src.pricing.pricing_engine import OptionsPricingEngine
 from src.pricing.spread_calculator import SpreadCalculator
 from src.ui.chart_display_panel import ChartDisplayPanel
@@ -65,41 +66,30 @@ class SpreadModelerWindow(QMainWindow):
         near_strike = float(params["near_strike"])
         far_strike = float(params["far_strike"])
 
-        valid_near_dte = near_dte > 0
-        valid_far_dte = far_dte > near_dte
-        valid_near_strike = near_strike > 0.0
-        valid_far_strike = far_strike > 0.0
-
-        if not valid_near_dte:
-            self.status_panel.show_error("Days to expiry must be a positive integer")
-        if not valid_far_dte:
-            self.status_panel.show_error(
-                "Far dated expiry must be greater than near dated expiry",
-            )
-        if not valid_near_strike:
-            self.status_panel.show_error(
-                "Strike price must be a positive number with up to 2 decimal places",
-            )
-        if not valid_far_strike:
-            self.status_panel.show_error(
-                "Strike price must be a positive number with up to 2 decimal places",
-            )
-
-        all_valid = (
-            valid_near_dte and valid_far_dte and valid_near_strike and valid_far_strike
-        )
-
-        if all_valid:
-            self._current_params = SpreadParams(
-                near_dte=near_dte,
-                near_strike=near_strike,
-                far_dte=far_dte,
-                far_strike=far_strike,
-            )
-        else:
+        if near_dte <= 0:
+            self.status_panel.show_error("Near DTE must be a positive integer")
             self._current_params = None
+            return False
+        if far_dte <= near_dte:
+            self.status_panel.show_error("Far DTE must be greater than Near DTE")
+            self._current_params = None
+            return False
+        if near_strike <= 0.0:
+            self.status_panel.show_error("Near strike must be a positive number")
+            self._current_params = None
+            return False
+        if far_strike <= 0.0:
+            self.status_panel.show_error("Far strike must be a positive number")
+            self._current_params = None
+            return False
 
-        return all_valid
+        self._current_params = SpreadParams(
+            near_dte=near_dte,
+            near_strike=near_strike,
+            far_dte=far_dte,
+            far_strike=far_strike,
+        )
+        return True
 
     def _on_parameters_changed(self, _params: dict[str, int | float]) -> None:
         self.validate_inputs()
@@ -175,6 +165,13 @@ class SpreadModelerWindow(QMainWindow):
         calc = SpreadCalculator(engine)
         if self._current_params is None:
             return
-        payoff = calc.calculate_all_payoffs(m, self._current_params, o)
-        self.chart_panel.plot_payoffs(payoff)
-        self.status_panel.show_success("Data retrieval complete")
+        try:
+            payoff = calc.calculate_all_payoffs(m, self._current_params, o)
+            self.chart_panel.plot_payoffs(payoff)
+            self.status_panel.show_success("Data retrieval complete")
+        except PricingError as exc:
+            self.status_panel.show_error(str(exc))
+            self.chart_panel.clear_charts()
+        except (ValueError, ArithmeticError, RuntimeError) as exc:
+            self.status_panel.show_error(f"Unexpected pricing error: {exc}")
+            self.chart_panel.clear_charts()

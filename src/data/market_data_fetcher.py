@@ -52,12 +52,14 @@ def fetch_spy_price(symbol: str = "SPY") -> float:
         ticker = yf.Ticker(symbol)
         hist_df: pd.DataFrame = ticker.history(period="1d")
         if hist_df.empty or "Close" not in hist_df.columns:
-            raise DataFetchError("SPY price history is empty or missing Close column")
+            raise DataFetchError(
+                f"{symbol} price history is empty or missing Close column"
+            )
         return float(hist_df["Close"].iloc[-1])
     except DataFetchError:
         raise
     except Exception as exc:
-        msg = "Failed to fetch SPY price"
+        msg = f"Failed to fetch {symbol} price"
         raise DataFetchError(msg) from exc
 
 
@@ -79,12 +81,12 @@ def fetch_vix_value(symbol: str = "^VIX") -> float:
         ticker = yf.Ticker(symbol)
         hist_df: pd.DataFrame = ticker.history(period="1d")
         if hist_df.empty or "Close" not in hist_df.columns:
-            raise DataFetchError("VIX history is empty or missing Close column")
+            raise DataFetchError(f"{symbol} history is empty or missing Close column")
         return float(hist_df["Close"].iloc[-1])
     except DataFetchError:
         raise
     except Exception as exc:
-        msg = "Failed to fetch VIX value"
+        msg = f"Failed to fetch {symbol} value"
         raise DataFetchError(msg) from exc
 
 
@@ -111,13 +113,13 @@ def fetch_options_chain(symbol: str, expiry: str) -> tuple[pd.DataFrame, pd.Data
         puts_df: pd.DataFrame = chain.puts
 
         if calls_df.empty and puts_df.empty:
-            raise DataFetchError("Option chain is empty for the given expiry")
+            raise DataFetchError(f"Option chain is empty for {symbol} at {expiry}")
 
         return calls_df, puts_df
     except DataFetchError:
         raise
     except Exception as exc:
-        msg = "Failed to fetch options chain"
+        msg = f"Failed to fetch options chain for {symbol} at {expiry}"
         raise DataFetchError(msg) from exc
 
 
@@ -140,7 +142,7 @@ def find_closest_expiry(symbol: str, target_dte: int) -> str:
         ticker = yf.Ticker(symbol)
         options_list = list(ticker.options)
         if not options_list:
-            raise DataFetchError("No expiries available for ticker")
+            raise DataFetchError(f"No expiries available for {symbol}")
 
         today = datetime.utcnow().date()
         best_expiry = None
@@ -151,7 +153,7 @@ def find_closest_expiry(symbol: str, target_dte: int) -> str:
                 exp_date = datetime.strptime(exp_str, "%Y-%m-%d").date()
             except Exception as parse_exc:
                 raise DataFetchError(
-                    "Invalid expiry format from yfinance"
+                    f"Invalid expiry format '{exp_str}' from yfinance"
                 ) from parse_exc
             dte = (exp_date - today).days
             diff = abs(dte - target_dte)
@@ -160,12 +162,14 @@ def find_closest_expiry(symbol: str, target_dte: int) -> str:
                 best_diff = diff
 
         if best_expiry is None:
-            raise DataFetchError("Unable to determine closest expiry")
+            raise DataFetchError(
+                f"Unable to determine closest expiry to {target_dte} DTE for {symbol}"
+            )
         return best_expiry
     except DataFetchError:
         raise
     except Exception as exc:
-        msg = "Failed to find closest expiry"
+        msg = f"Failed to find closest expiry to {target_dte} DTE for {symbol}"
         raise DataFetchError(msg) from exc
 
 
@@ -193,13 +197,18 @@ def extract_option_for_strike(
     """
     try:
         if option_type not in {"call", "put"}:
-            raise DataFetchError("option_type must be 'call' or 'put'")
+            raise DataFetchError(
+                f"option_type must be 'call' or 'put', got '{option_type}'"
+            )
         if df.empty:
-            raise DataFetchError("Options DataFrame is empty")
+            raise DataFetchError(f"Options DataFrame is empty for {expiry}")
 
         required_cols = {"strike", "bid", "ask", "lastPrice", "impliedVolatility"}
         if not required_cols.issubset(set(df.columns)):
-            raise DataFetchError("Options DataFrame missing required columns")
+            missing = sorted(required_cols.difference(set(df.columns)))
+            raise DataFetchError(
+                f"Options DataFrame missing required columns: {", ".join(missing)}"
+            )
 
         closest_idx = int((df["strike"] - strike).abs().idxmin())
         row = df.loc[closest_idx]
@@ -216,5 +225,5 @@ def extract_option_for_strike(
     except DataFetchError:
         raise
     except Exception as exc:
-        msg = "Failed to extract option for strike"
+        msg = f"Failed to extract option for strike {strike:.2f} ({option_type}) at {expiry}"
         raise DataFetchError(msg) from exc

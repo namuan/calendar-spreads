@@ -10,6 +10,11 @@ from src.models.data_models import (
 )
 from src.pricing.pricing_model import OptionPricingInput
 
+
+class PricingError(RuntimeError):
+    pass
+
+
 if TYPE_CHECKING:
     from src.models.data_models import MarketData, OptionsData, SpreadParams
     from src.pricing.pricing_engine import OptionsPricingEngine
@@ -42,36 +47,39 @@ def calculate_payoff_at_near_expiry(
     *,
     risk_free_rate: float = 0.0,
 ) -> np.ndarray:
-    tau_years = max((params.far_dte - params.near_dte) / 365.0, 0.0)
+    try:
+        tau_years = max((params.far_dte - params.near_dte) / 365.0, 0.0)
 
-    far_vol = float(options.far_option.implied_volatility)
-    far_type = options.far_option.option_type
-    far_strike = float(options.far_option.strike)
+        far_vol = float(options.far_option.implied_volatility)
+        far_type = options.far_option.option_type
+        far_strike = float(options.far_option.strike)
 
-    near_type = options.near_option.option_type
-    near_strike = float(options.near_option.strike)
+        near_type = options.near_option.option_type
+        near_strike = float(options.near_option.strike)
 
-    net_debit = _mid_price(options.far_option.bid, options.far_option.ask) - _mid_price(
-        options.near_option.bid, options.near_option.ask
-    )
+        net_debit = _mid_price(
+            options.far_option.bid, options.far_option.ask
+        ) - _mid_price(options.near_option.bid, options.near_option.ask)
 
-    pl = np.empty_like(spy_prices, dtype=float)
-    spy_list: list[float] = cast("list[float]", spy_prices.astype(float).tolist())
-    far_type_lit = cast("Literal['call','put']", far_type)
-    for i, s in enumerate(spy_list):
-        far_inputs = OptionPricingInput(
-            spot_price=s,
-            strike=far_strike,
-            time_to_maturity=tau_years,
-            risk_free_rate=float(risk_free_rate),
-            volatility=far_vol,
-            option_type=far_type_lit,
-        )
-        far_val = engine.calculate_option_price(far_inputs)
-        near_intr = _intrinsic(s, near_strike, near_type)
-        pl[i] = far_val - near_intr - net_debit
+        pl = np.empty_like(spy_prices, dtype=float)
+        spy_list: list[float] = cast("list[float]", spy_prices.astype(float).tolist())
+        far_type_lit = cast("Literal['call','put']", far_type)
+        for i, s in enumerate(spy_list):
+            far_inputs = OptionPricingInput(
+                spot_price=s,
+                strike=far_strike,
+                time_to_maturity=tau_years,
+                risk_free_rate=float(risk_free_rate),
+                volatility=far_vol,
+                option_type=far_type_lit,
+            )
+            far_val = engine.calculate_option_price(far_inputs)
+            near_intr = _intrinsic(s, near_strike, near_type)
+            pl[i] = far_val - near_intr - net_debit
 
-    return pl
+        return pl
+    except Exception as exc:
+        raise PricingError("Failed to compute near-expiry payoff") from exc
 
 
 def generate_payoff_data(
@@ -113,6 +121,7 @@ def generate_payoff_data(
 
 
 __all__ = [
+    "PricingError",
     "calculate_payoff_at_near_expiry",
     "calculate_payoff_at_t0",
     "generate_payoff_data",
