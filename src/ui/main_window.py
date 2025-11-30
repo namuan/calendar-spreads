@@ -70,6 +70,9 @@ class SpreadModelerWindow(QMainWindow):
         self.expiry_ruler.far_expiry_selected.connect(self.on_far_expiry_selected)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.selection_error.connect(self.on_ruler_error)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.refresh_error.connect(self.status_panel.show_error)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_started.connect(self.status_panel.show_info)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_finished.connect(self.status_panel.show_success)  # type: ignore[reportUnknownMemberType]
+        self.expiry_ruler.refresh_progress.connect(self.status_panel.show_info)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.near_expiry_cleared.connect(self.input_panel.clear_near_dte)  # type: ignore[reportUnknownMemberType]
         self.expiry_ruler.far_expiry_cleared.connect(self.input_panel.clear_far_dte)  # type: ignore[reportUnknownMemberType]
 

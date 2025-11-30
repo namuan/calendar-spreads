@@ -21,16 +21,10 @@ class ExpiryDateFetcher:
         if self._is_cache_valid():
             return self._cache or []
         try:
-            raw = self._fetch_from_yfinance()
-            parsed = self._parse_dates(raw)
-            filtered = self._filter_dates(parsed, min_days)
-            if not filtered:
-                raise DataFetchError(
-                    f"No expiration dates >= {min_days} days available for {self.symbol}"
-                )
-            self._cache = filtered
+            dates = self._generate_weekday_expiries(int(min_days))
+            self._cache = dates
             self._cache_timestamp = datetime.utcnow()
-            return filtered
+            return dates
         except DataFetchError:
             if self._cache:
                 return self._cache
@@ -81,6 +75,30 @@ class ExpiryDateFetcher:
         filtered = [d for d in dates if (d.date() - today).days >= int(min_days)]
         filtered.sort()
         return filtered
+
+    @staticmethod
+    @no_type_check
+    def _compute_next_spy_daily_expiry() -> datetime:
+        today = datetime.now().date()
+        allowed = {0, 2, 4}
+        for i in range(1, 8):
+            d = today + timedelta(days=i)
+            if d.weekday() in allowed:
+                return datetime(d.year, d.month, d.day)
+        d2 = today + timedelta(days=1)
+        return datetime(d2.year, d2.month, d2.day)
+
+    @staticmethod
+    @no_type_check
+    def _generate_weekday_expiries(horizon_days: int) -> list[datetime]:
+        today = datetime.now().date()
+        out: list[datetime] = []
+        allowed_weekdays = {0, 1, 2, 3, 4}
+        for i in range(1, max(0, int(horizon_days)) + 1):
+            d = today + timedelta(days=i)
+            if d.weekday() in allowed_weekdays:
+                out.append(datetime(d.year, d.month, d.day))
+        return out
 
     def clear_cache(self) -> None:
         self._cache = None

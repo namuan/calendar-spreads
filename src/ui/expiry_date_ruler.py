@@ -9,10 +9,11 @@ state, visual constants, and constructor.
 from __future__ import annotations
 
 from datetime import datetime as _dt
+import logging
 from time import monotonic
 from typing import TYPE_CHECKING, Protocol, cast, no_type_check, override
 
-from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QPoint, QRect, QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
@@ -24,7 +25,9 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from PyQt6.QtCore import QEvent
-    from PyQt6.QtGui import QMouseEvent, QPaintEvent, QResizeEvent
+    from PyQt6.QtGui import QMouseEvent, QPaintEvent, QResizeEvent, QWheelEvent
+
+_log = logging.getLogger(__name__)
 
 
 class _ExpiryFetcherProto(Protocol):
@@ -38,14 +41,18 @@ class ExpiryDateRuler(QWidget):
     far_expiry_selected = pyqtSignal(str, int)
     selection_error = pyqtSignal(str)
     refresh_error = pyqtSignal(str)
+    refresh_started = pyqtSignal(str)
+    refresh_finished = pyqtSignal(str)
+    refresh_progress = pyqtSignal(str)
     near_expiry_cleared = pyqtSignal()
     far_expiry_cleared = pyqtSignal()
 
     MARKER_RADIUS: int = 8
-    MARKER_SPACING: int = 60
+    MARKER_SPACING: int = 80  # Fixed spacing between markers (expanded)
     MARKER_SPACING_MAX: int = 120
     HOVER_ANIM_INTERVAL_MS: int = 16
     HOVER_ANIM_STEP: float = 0.15
+    SCROLL_STEP: int = 40  # Pixels to scroll per wheel tick
 
     NEAR_COLOR: QColor = QColor(100, 150, 255)
     FAR_COLOR: QColor = QColor(255, 150, 100)
@@ -69,10 +76,26 @@ class ExpiryDateRuler(QWidget):
         self._hover_timer = QTimer(self)
         self._hover_timer.setInterval(int(self.HOVER_ANIM_INTERVAL_MS))
         self._hover_timer.timeout.connect(self._on_hover_tick)  # type: ignore[reportUnknownMemberType,reportCallIssue]
+        self.setMinimumHeight(60)
+        # Keep references to worker/thread to prevent garbage collection
+        self._current_worker: ExpiryDateRuler._ExpiryDatesWorker | None = None
+        self._current_thread: QThread | None = None
+        # Horizontal scroll offset (positive = scrolled right, content moves left)
+        self._scroll_offset: int = 0
+        self._content_width: int = 0  # Total width of all markers
+
+    @override
+    def sizeHint(self) -> QSize:
+        return QSize(400, 60)
+
+    @override
+    def minimumSizeHint(self) -> QSize:
+        return QSize(200, 48)
 
     class _ExpiryDatesWorker(QObject):
         dates_ready = pyqtSignal(object)
         error_occurred = pyqtSignal(str)
+        progress_update = pyqtSignal(str)
 
         def __init__(self, *, symbol: str = "SPY", min_days: int = 90) -> None:
             super().__init__()
@@ -81,12 +104,39 @@ class ExpiryDateRuler(QWidget):
 
         @no_type_check
         def run(self) -> None:
+            _log.info(
+                "[Worker] run() started, symbol=%s, min_days=%s",
+                self._symbol,
+                self._min_days,
+            )
             try:
+                self.progress_update.emit("Fetching expiry dates...")
+                _log.info("[Worker] Creating ExpiryDateFetcher...")
                 fetcher = ExpiryDateFetcher(self._symbol)
+                _log.info(
+                    "[Worker] Calling fetch_expiry_dates(min_days=%s)...",
+                    self._min_days,
+                )
                 dates = fetcher.fetch_expiry_dates(min_days=self._min_days)
+                _log.info(
+                    "[Worker] fetch_expiry_dates returned %d dates",
+                    len(dates) if dates else 0,
+                )
+                if not dates:
+                    _log.warning("[Worker] No dates returned, raising DataFetchError")
+                    raise DataFetchError(
+                        f"No expiration dates >= {int(self._min_days)} days available for {self._symbol}"
+                    )
+                self.progress_update.emit(f"Ready: {len(dates)} expiry dates.")
+                _log.info(
+                    "[Worker] Emitting dates_ready signal with %d dates", len(dates)
+                )
                 self.dates_ready.emit(dates)
+                _log.info("[Worker] dates_ready signal emitted successfully")
             except DataFetchError as exc:
+                _log.error("[Worker] DataFetchError: %s", exc)
                 self.error_occurred.emit(str(exc))
+                _log.info("[Worker] error_occurred signal emitted")
 
     def _draw_marker(self, painter: QPainter, marker: DateMarker) -> None:
         if marker.state is MarkerState.NEAR_SELECTED:
@@ -130,21 +180,44 @@ class ExpiryDateRuler(QWidget):
         painter.setPen(QPen(QColor(0, 0, 0)))
         painter.drawText(x, y, marker.label)
 
+    def _draw_scroll_indicators(self, painter: QPainter) -> None:
+        """Draw fade gradients and arrows to indicate scrollable content."""
+        max_offset = max(0, self._content_width - self.width() + 40)
+        h = self.height()
+
+        # Left indicator (show if we can scroll left)
+        if self._scroll_offset > 0:
+            # Draw left arrow
+            painter.setPen(QPen(QColor(100, 100, 100), 2))
+            arrow_x = 10
+            arrow_y = h // 2
+            painter.drawLine(arrow_x + 6, arrow_y - 6, arrow_x, arrow_y)
+            painter.drawLine(arrow_x, arrow_y, arrow_x + 6, arrow_y + 6)
+
+        # Right indicator (show if we can scroll right)
+        if self._scroll_offset < max_offset:
+            # Draw right arrow
+            painter.setPen(QPen(QColor(100, 100, 100), 2))
+            arrow_x = self.width() - 10
+            arrow_y = h // 2
+            painter.drawLine(arrow_x - 6, arrow_y - 6, arrow_x, arrow_y)
+            painter.drawLine(arrow_x, arrow_y, arrow_x - 6, arrow_y + 6)
+
     @override
     def paintEvent(self, a0: QPaintEvent | None) -> None:
         super().paintEvent(a0)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, on=True)
         self.calculate_marker_positions()
-        left = 20
-        right = max(self.width() - 20, left)
-        y = 30
-        painter.setPen(QPen(self.UNSELECTED_COLOR, 1))
-        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
-        painter.drawLine(left, y, right, y)
+
+        # Only draw markers that are visible (with some margin)
+        margin = 50
         for d in self.expiry_dates:
             m = self.markers.get(d)
             if not m:
+                continue
+            # Skip markers outside visible area
+            if m.position.x() < -margin or m.position.x() > self.width() + margin:
                 continue
             self._draw_marker(painter, m)
             self._draw_label(painter, m)
@@ -188,8 +261,13 @@ class ExpiryDateRuler(QWidget):
                 self._last_error_text or "No expiry dates available",
             )
 
+        # Draw scroll indicators if content is scrollable
+        if self.expiry_dates and self._content_width > self.width():
+            self._draw_scroll_indicators(painter)
+
     def fetch_expiry_dates(self) -> None:
         try:
+            self.refresh_started.emit("Loading expiry dates...")
             fetcher_typed = cast("_ExpiryFetcherProto", ExpiryDateFetcher("SPY"))
             dates = fetcher_typed.fetch_expiry_dates(min_days=90)
             if not dates:
@@ -201,6 +279,10 @@ class ExpiryDateRuler(QWidget):
                 self.expiry_dates = dates
             self.calculate_marker_positions()
             self.update()
+            if self.expiry_dates:
+                self.refresh_finished.emit(
+                    f"Expiry dates loaded ({len(self.expiry_dates)})"
+                )
         except DataFetchError as exc:
             self._set_error(str(exc))
             self.refresh_error.emit(str(exc))
@@ -235,32 +317,45 @@ class ExpiryDateRuler(QWidget):
             self.far_expiry_cleared.emit()
 
     def refresh_dates(self) -> None:
+        _log.info("[refresh_dates] Called, _is_loading=%s", self._is_loading)
         if self._is_loading:
+            _log.info("[refresh_dates] Already loading, returning early")
             return
         prev_near = self.near_date
         prev_far = self.far_date
         self._is_loading = True
+        self.refresh_started.emit("Loading expiry dates...")
         self.update()
         thread = QThread(self)
         worker = self._ExpiryDatesWorker(symbol="SPY", min_days=90)
+        _log.info(
+            "[refresh_dates] Created worker=%s, thread=%s", id(worker), id(thread)
+        )
         worker.moveToThread(thread)
+        _log.info("[refresh_dates] Worker moved to thread")
 
         def on_ready(dates_obj: object) -> None:
+            _log.info("[on_ready] Received dates_obj type=%s", type(dates_obj))
             self._is_loading = False
             dates = (
                 cast("list[datetime]", dates_obj) if isinstance(dates_obj, list) else []
             )
+            _log.info("[on_ready] Parsed %d dates", len(dates))
             if dates:
                 self.expiry_dates = dates
                 self.calculate_marker_positions()
                 self._restore_selections(prev_near, prev_far)
                 self.update()
+                self.refresh_finished.emit(f"Expiry dates loaded ({len(dates)})")
+                _log.info("[on_ready] Successfully loaded %d dates", len(dates))
             else:
                 self._set_error("No expiry dates available")
                 self.refresh_error.emit("No expiry dates available")
+                _log.warning("[on_ready] No expiry dates available")
             thread.quit()
 
         def on_error(msg: str) -> None:
+            _log.error("[on_error] Received error: %s", msg)
             self._is_loading = False
             self._set_error(msg)
             self.refresh_error.emit(msg)
@@ -270,7 +365,16 @@ class ExpiryDateRuler(QWidget):
         thread.started.connect(worker.run, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
         worker.dates_ready.connect(on_ready, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
         worker.error_occurred.connect(on_error, Qt.ConnectionType.QueuedConnection)  # type: ignore[reportUnknownMemberType,reportCallIssue]
+        worker.progress_update.connect(  # type: ignore[reportUnknownMemberType]
+            self._on_worker_progress,
+            Qt.ConnectionType.QueuedConnection,  # type: ignore[reportCallIssue]
+        )
+        _log.info("[refresh_dates] All signals connected, starting thread...")
+        # Keep reference to worker to prevent garbage collection
+        self._current_worker = worker
+        self._current_thread = thread
         thread.start()
+        _log.info("[refresh_dates] Thread started, isRunning=%s", thread.isRunning())
 
     @staticmethod
     def calculate_dte(expiry_date: datetime) -> int:
@@ -281,33 +385,46 @@ class ExpiryDateRuler(QWidget):
     def calculate_marker_positions(self) -> None:
         self.markers.clear()
         if not self.expiry_dates:
+            self._content_width = 0
             return
-        left = 20
-        right = max(self.width() - 20, left)
+        padding = 40  # Padding on left and right edges
         y = 30
         n = len(self.expiry_dates)
-        if n == 1:
-            xs = [left + (right - left) // 2]
-        else:
-            span = max(right - left, 0)
-            spacing = max(self.MARKER_SPACING, span // (n - 1))
-            spacing = min(spacing, self.MARKER_SPACING_MAX)
-            max_span = spacing * (n - 1)
-            start = left + max((span - max_span) // 2, 0)
-            xs = [start + i * spacing for i in range(n)]
-        for date, x in zip(self.expiry_dates, xs, strict=True):
+
+        # Use fixed spacing between markers
+        spacing = self.MARKER_SPACING
+        self._content_width = padding * 2 + (n - 1) * spacing if n > 1 else padding * 2
+
+        # Calculate positions with scroll offset applied
+        for i, date in enumerate(self.expiry_dates):
+            # Base x position (before scroll)
+            base_x = padding + i * spacing
+            # Apply scroll offset
+            x = base_x - self._scroll_offset
+
             pos = QPoint(int(x), int(y))
             r = int(self.MARKER_RADIUS)
             rect = QRect(pos.x() - r, pos.y() - r, r * 2, r * 2)
             label = date.strftime("%b %d")
             dte = self.calculate_dte(date)
+
+            # Determine state based on current selections
+            if date == self.near_date:
+                state = MarkerState.NEAR_SELECTED
+            elif date == self.far_date:
+                state = MarkerState.FAR_SELECTED
+            elif date == self.hover_date:
+                state = MarkerState.HOVER
+            else:
+                state = MarkerState.UNSELECTED
+
             self.markers[date] = DateMarker(
                 date=date,
                 position=pos,
                 rect=rect,
                 label=label,
                 dte=dte,
-                state=MarkerState.UNSELECTED,
+                state=state,
             )
 
     def get_marker_at_position(self, pos: QPoint) -> datetime | None:
@@ -417,8 +534,47 @@ class ExpiryDateRuler(QWidget):
         super().leaveEvent(a0)
 
     @override
+    def wheelEvent(self, a0: QWheelEvent | None) -> None:
+        """Handle mouse wheel/trackpad scroll for horizontal navigation."""
+        if a0 is None:
+            return
+        if self._is_loading or not self.expiry_dates:
+            return
+
+        # Get scroll delta - use horizontal if available, otherwise use vertical
+        delta = a0.angleDelta()
+        # Prefer horizontal scroll (from trackpad horizontal swipe)
+        # but also support vertical scroll wheel converted to horizontal
+        scroll_amount = delta.x() if delta.x() != 0 else delta.y()
+
+        if scroll_amount == 0:
+            return
+
+        # Invert: positive delta should scroll left (decrease offset)
+        # negative delta should scroll right (increase offset)
+        pixels = -scroll_amount // 8  # Convert angle to pixels
+
+        # Calculate max scroll offset
+        max_offset = max(0, self._content_width - self.width() + 40)
+
+        # Update scroll offset with bounds
+        new_offset = self._scroll_offset + pixels
+        new_offset = max(0, min(new_offset, max_offset))
+
+        if new_offset != self._scroll_offset:
+            self._scroll_offset = new_offset
+            self.calculate_marker_positions()
+            self.update()
+
+        a0.accept()
+
+    @override
     def resizeEvent(self, a0: QResizeEvent | None) -> None:
+        # Recalculate and clamp scroll offset when widget is resized
         self.calculate_marker_positions()
+        max_offset = max(0, self._content_width - self.width() + 40)
+        self._scroll_offset = max(0, min(self._scroll_offset, max_offset))
+        self.calculate_marker_positions()  # Recalculate with clamped offset
         self.update()
         super().resizeEvent(a0)
 
@@ -445,6 +601,9 @@ class ExpiryDateRuler(QWidget):
             self._hover_timer.stop()
         if changed:
             self.update()
+
+    def _on_worker_progress(self, msg: str) -> None:
+        self.refresh_progress.emit(str(msg))
 
     def deselect_date(self, date: datetime) -> None:
         marker = self.markers.get(date)
