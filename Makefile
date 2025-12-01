@@ -48,10 +48,10 @@ context: clean ## Build context file from application sources
 	llm-context-builder.py --extensions .py --ignored_dirs build dist generated venv .venv .idea .aider.tags.cache.v3 --print_contents --temp_file
 
 package: clean ## Run installer
-	@uv run pyinstaller --name SpySpreadModeler --clean spy_spread_modeler.py
+	@uv run pyinstaller main.spec --clean
 
 install-macosx: package ## Installs application in users Application folder
-	./scripts/install-macosx.sh SpySpreadModeler.app
+	./scripts/install-macosx.sh CalendarSpreads.app
 
 setup: ## One command setup
 	@make install-macosx

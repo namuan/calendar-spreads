@@ -14,6 +14,7 @@
 !.pre-commit-config.yaml
 !pyproject.toml
 !Makefile
+!main.spec
 !spy_spread_modeler.py
 
 # Python
