@@ -48,6 +48,7 @@ class SpreadModelerWindow(QMainWindow):
         self.load_button = QPushButton("Load", self)
         self.price_label = QLabel("Price: --", self)
         self.vix_label = QLabel("VIX: --", self)
+        self.spread_cost_label = QLabel("Spread: --", self)
         self.expiry_ruler = ExpiryDateRuler(self)
         self.clear_messages_button: QPushButton | None = None
 
@@ -63,7 +64,7 @@ class SpreadModelerWindow(QMainWindow):
     def setup_ui(self) -> None:
         central = QWidget(self)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setContentsMargins(0, 0, 0, 0)
 
         header_widget = self._create_header_widget()
         top_container = self._create_top_container(header_widget)
@@ -98,10 +99,12 @@ class SpreadModelerWindow(QMainWindow):
         self.load_button.setFixedWidth(int(lb_fm.horizontalAdvance("Load") + 16))
         self.price_label.setParent(header_widget)
         self.vix_label.setParent(header_widget)
+        self.spread_cost_label.setParent(header_widget)
         header_layout.addWidget(self.underlying_input)
         header_layout.addWidget(self.load_button)
         header_layout.addWidget(self.price_label)
         header_layout.addWidget(self.vix_label)
+        header_layout.addWidget(self.spread_cost_label)
         return header_widget
 
     def _create_top_container(self, header_widget: QWidget) -> QWidget:
@@ -127,14 +130,14 @@ class SpreadModelerWindow(QMainWindow):
     def _create_status_container(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(8, 0, 8, 0)
         layout.addWidget(self.status_panel)
         return container
 
     def _create_bottom_container(self) -> QWidget:
         container = QWidget(self)
         layout = QHBoxLayout(container)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(8, 0, 8, 0)
         layout.addStretch()
         self.clear_messages_button = QPushButton("Clear Messages", container)
         layout.addWidget(self.clear_messages_button)
@@ -218,6 +221,7 @@ class SpreadModelerWindow(QMainWindow):
         self.input_panel.set_enabled(enabled=False)
         self.data_panel.clear_display()
         self.chart_panel.clear_charts()
+        self.spread_cost_label.setText("Spread: --")
 
         if self._current_params is None:
             self.input_panel.set_enabled(enabled=True)
@@ -294,6 +298,14 @@ class SpreadModelerWindow(QMainWindow):
         self.data_panel.update_market_data(m)
         self.data_panel.update_options_data(o)
 
+        far_mid = (float(o.far_option.bid) + float(o.far_option.ask)) * 0.5
+        near_mid = (float(o.near_option.bid) + float(o.near_option.ask)) * 0.5
+        net_debit = far_mid - near_mid
+        if net_debit >= 0.0:
+            self.spread_cost_label.setText(f"Spread: Debit ${net_debit:.2f}")
+        else:
+            self.spread_cost_label.setText(f"Spread: Credit ${abs(net_debit):.2f}")
+
         engine = OptionsPricingEngine(BlackScholesPricingModel())
         calc = SpreadCalculator(engine)
         if self._current_params is None:
@@ -318,6 +330,7 @@ class SpreadModelerWindow(QMainWindow):
         self.load_button.setEnabled(False)
         self.price_label.setText("Price: --")
         self.vix_label.setText("VIX: --")
+        self.spread_cost_label.setText("Spread: --")
         self._header_price_done = False
         self._header_expiry_done = False
         self.status_panel.show_info(f"Loading {symbol} data...")
