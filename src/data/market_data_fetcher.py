@@ -8,7 +8,6 @@ on network or data issues.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime
 import importlib
 from typing import TYPE_CHECKING, no_type_check
@@ -19,9 +18,11 @@ if TYPE_CHECKING:
 from src.models.data_models import OptionData
 
 
-@dataclass(eq=False)
 class DataFetchError(RuntimeError):
     """Raised when market data retrieval fails or returns invalid data."""
+
+    def __init__(self, msg: str = "") -> None:
+        super().__init__(msg)
 
 
 @no_type_check
