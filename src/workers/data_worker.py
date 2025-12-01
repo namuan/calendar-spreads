@@ -49,7 +49,7 @@ class DataWorker(QObject):
         via ``data_ready``.
         """
         try:
-            self.progress_update.emit("Fetching latest SPY price...")
+            self.progress_update.emit(f"Fetching latest price for {self._symbol}...")
             mdf = importlib.import_module("src.data.market_data_fetcher")
             spy_price = mdf.fetch_spy_price(self._symbol)
 

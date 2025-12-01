@@ -35,6 +35,17 @@ def _import_yfinance() -> object:
         raise DataFetchError(msg) from exc
 
 
+def normalize_yahoo_symbol(symbol: str) -> str:
+    s = symbol.strip().upper()
+    if s in {"SPX", "^SPX"}:
+        return "^SPX"
+    if s in {"GSPC", "^GSPC"}:
+        return "^GSPC"
+    if s in {"VIX", "^VIX"}:
+        return "^VIX"
+    return s
+
+
 @no_type_check
 def fetch_spy_price(symbol: str = "SPY") -> float:
     """Fetch the latest SPY price as a float.
@@ -50,7 +61,7 @@ def fetch_spy_price(symbol: str = "SPY") -> float:
     """
     try:
         yf = _import_yfinance()
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(normalize_yahoo_symbol(symbol))
         hist_df: pd.DataFrame = ticker.history(period="1d")
         if hist_df.empty or "Close" not in hist_df.columns:
             raise DataFetchError(
@@ -79,7 +90,7 @@ def fetch_vix_value(symbol: str = "^VIX") -> float:
     """
     try:
         yf = _import_yfinance()
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(normalize_yahoo_symbol(symbol))
         hist_df: pd.DataFrame = ticker.history(period="1d")
         if hist_df.empty or "Close" not in hist_df.columns:
             raise DataFetchError(f"{symbol} history is empty or missing Close column")
@@ -107,7 +118,7 @@ def fetch_options_chain(symbol: str, expiry: str) -> tuple[pd.DataFrame, pd.Data
     """
     try:
         yf = _import_yfinance()
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(normalize_yahoo_symbol(symbol))
         chain = ticker.option_chain(expiry)
 
         calls_df: pd.DataFrame = chain.calls
@@ -140,7 +151,7 @@ def find_closest_expiry(symbol: str, target_dte: int) -> str:
     """
     try:
         yf = _import_yfinance()
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(normalize_yahoo_symbol(symbol))
         options_list = list(ticker.options)
         if not options_list:
             raise DataFetchError(f"No expiries available for {symbol}")

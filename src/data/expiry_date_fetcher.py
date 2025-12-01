@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, no_type_check
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-from src.data.market_data_fetcher import DataFetchError
+from src.data.market_data_fetcher import DataFetchError, normalize_yahoo_symbol
 
 
 class ExpiryDateFetcher:
@@ -90,7 +90,7 @@ class ExpiryDateFetcher:
 
         try:
             report(f"Creating ticker for {self.symbol}...")
-            ticker = yf.Ticker(self.symbol)
+            ticker = yf.Ticker(normalize_yahoo_symbol(self.symbol))
 
             report(f"Fetching options chain for {self.symbol}...")
             opts = list(ticker.options)
