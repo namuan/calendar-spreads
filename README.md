@@ -1,27 +1,43 @@
-**Calendar Spread Interactive**
+**SPY Spread Modeler**
 
-- Visualizes calendar spread payoff with baseline and scenario plots.
-- Provides manual recompute via `Compute` button; no auto-recompute on changes.
-- Shows a busy indicator and a subtle blue tint while computing.
-- Fetches latest SPX/VIX via `Refresh SPX/VIX` and resets parameters via `Reset`.
+- Interactive desktop app for analyzing calendar and diagonal spreads on `SPY`.
+- Select near/far expiries with the `Expiry Date Ruler`; tooltips show DTE.
+- Enter strikes and DTE in `Spread Parameters`; rounded strikes auto-fill after load.
+- Click `Fetch Data` to retrieve market/options data and compute payoff curves.
+- Displays `T0`, `Near Expiry`, `Midway`, `25%`, `75%` payoff curves and marks current SPY.
+- Shows progress messages and disables inputs during background operations.
+
+![](assets/intro.png)
+
+**Requirements**
+- Python `>=3.12`
+- `uv` (recommended runtime and dependency manager)
 
 **Dependencies**
-- `pandas`, `matplotlib`, `numpy`, `seaborn`, `yfinance`, `mibian`, `scipy`, `PyQt6`
+- `PyQt6`, `numpy`, `scipy`, `matplotlib`, `pandas`, `seaborn`, `yfinance`, `mibian`
 
-**Install**
-- Using pip: `python3 -m pip install pandas matplotlib numpy seaborn yfinance mibian scipy PyQt6`
-- Using uv: `uv run calendar_spread_interactive.py`
+**Setup**
+- `make install` to create a virtual environment and install hooks
+- or `uv sync` if you prefer manual setup
 
 **Run**
-- `python3 calendar_spread_interactive.py`
-- or `./calendar_spread_interactive.py` if executable
+- `make run`
+- or `uv run spy-spread-modeler`
+- or `uv run python -m src.main`
+- or `./spy_spread_modeler.py` if executable
 
 **Usage**
-- Adjust parameters (IV, strikes, days, rate, far basis) as needed.
-- Press `Compute` to update plots; watch for the busy bar and blue-tinted canvas.
-- Press `Refresh SPX/VIX` to load current market values; then press `Compute`.
-- Press `Reset` to restore defaults; then press `Compute`.
+- Enter an underlying (default `SPY`) and press `Load` to refresh expiries and fetch price/VIX.
+- Pick near and far expiries on the ruler; DTE is shown via tooltips.
+- Adjust `Near DTE`, `Near Strike`, `Far DTE`, `Far Strike` in `Spread Parameters`.
+- Press `Fetch Data` to update charts and the data panel.
+- Use `Clear Messages` to clear the status panel.
 
 **Notes**
-- SPX/VIX fetching uses `yfinance` and requires network access.
-- If the UI does not render, ensure a Qt-compatible backend is available (uses `QtAgg`).
+- Market data uses `yfinance` and requires network access.
+- Matplotlib runs with the Qt backend (`QtAgg`).
+
+**Development**
+- `make check` runs lint and strict type checks.
+- `make test` runs the test suite.
+- `make package` builds a desktop bundle; `make install-macosx` installs on macOS.
