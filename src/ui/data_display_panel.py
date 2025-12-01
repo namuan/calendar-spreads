@@ -44,6 +44,7 @@ class DataDisplayPanel(QWidget):
     def _setup_ui(self) -> None:
         """Set up the user interface components."""
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(self._build_near_group())
         layout.addWidget(self._build_far_group())
         layout.addStretch()
@@ -51,6 +52,7 @@ class DataDisplayPanel(QWidget):
     def _build_market_group(self) -> QGroupBox:
         group = QGroupBox("Market Data")
         form = QFormLayout()
+        form.setContentsMargins(8, 8, 8, 8)
         self.spy_price_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         form.addRow("SPY Price:", self.spy_price_label)
         self.vix_value_label.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -61,6 +63,7 @@ class DataDisplayPanel(QWidget):
     def _build_near_group(self) -> QGroupBox:
         group = QGroupBox("Near Dated Option")
         form = QFormLayout()
+        form.setContentsMargins(8, 8, 8, 8)
         self.near_strike_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         form.addRow("Strike:", self.near_strike_label)
         self.near_expiry_label.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -77,6 +80,7 @@ class DataDisplayPanel(QWidget):
     def _build_far_group(self) -> QGroupBox:
         group = QGroupBox("Far Dated Option")
         form = QFormLayout()
+        form.setContentsMargins(8, 8, 8, 8)
         self.far_strike_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         form.addRow("Strike:", self.far_strike_label)
         self.far_expiry_label.setAlignment(Qt.AlignmentFlag.AlignRight)

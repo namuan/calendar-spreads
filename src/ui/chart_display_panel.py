@@ -34,7 +34,7 @@ class ChartDisplayPanel(QWidget):
         """Set up the user interface components."""
         layout = QVBoxLayout(self)
         layout.addWidget(self.canvas)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
 
     def _apply_base_style(self) -> None:
         """Apply base chart styling: axis labels and zero line."""

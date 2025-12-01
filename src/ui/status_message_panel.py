@@ -43,7 +43,7 @@ class StatusMessagePanel(QWidget):
             button_layout.addWidget(self.clear_button)
             layout.addLayout(button_layout)
 
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
 
     @staticmethod
     def _format_timestamp() -> str:

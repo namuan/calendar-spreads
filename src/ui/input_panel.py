@@ -38,21 +38,37 @@ class InputPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         """Initialize the input panel with all input widgets."""
         super().__init__(parent)
+        self.near_dte_input = QSpinBox()
+        self.near_strike_input = QDoubleSpinBox()
+        self.far_dte_input = QSpinBox()
+        self.far_strike_input = QDoubleSpinBox()
+        self.fetch_button = QPushButton()
         self._setup_ui()
         self._connect_signals()
 
     def _setup_ui(self) -> None:
         """Create and arrange all UI components."""
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.addWidget(self._build_group_box())
+        self.fetch_button = QPushButton("Fetch Data")
+        self.fetch_button.setToolTip("Retrieve market data and options chains")
+        layout.addWidget(self.fetch_button)
+        self._validate_inputs()
 
-        # Create group box for inputs
+    def _build_group_box(self) -> QGroupBox:
         group_box = QGroupBox("Spread Parameters")
         group_layout = QVBoxLayout()
+        group_layout.setContentsMargins(8, 8, 8, 8)
+        group_layout.addLayout(self._build_near_layout())
+        group_layout.addLayout(self._build_far_layout())
+        group_box.setLayout(group_layout)
+        return group_box
 
-        # Near dated option inputs
+    def _build_near_layout(self) -> QHBoxLayout:
         near_layout = QHBoxLayout()
+        near_layout.setContentsMargins(4, 4, 4, 4)
         near_layout.addWidget(QLabel("Near DTE:"))
-        self.near_dte_input = QSpinBox()
         self.near_dte_input.setMinimum(0)
         self.near_dte_input.setSpecialValueText("")
         self.near_dte_input.setMaximum(365)
@@ -61,9 +77,7 @@ class InputPanel(QWidget):
             "Days to expiry for near dated option (must be positive)"
         )
         near_layout.addWidget(self.near_dte_input)
-
         near_layout.addWidget(QLabel("Near Strike:"))
-        self.near_strike_input = QDoubleSpinBox()
         self.near_strike_input.setMinimum(0.01)
         self.near_strike_input.setMaximum(10000.00)
         self.near_strike_input.setDecimals(2)
@@ -73,13 +87,12 @@ class InputPanel(QWidget):
             "Strike price for near dated option (positive, 2 decimals)"
         )
         near_layout.addWidget(self.near_strike_input)
+        return near_layout
 
-        group_layout.addLayout(near_layout)
-
-        # Far dated option inputs
+    def _build_far_layout(self) -> QHBoxLayout:
         far_layout = QHBoxLayout()
+        far_layout.setContentsMargins(4, 4, 4, 4)
         far_layout.addWidget(QLabel("Far DTE:"))
-        self.far_dte_input = QSpinBox()
         self.far_dte_input.setMinimum(0)
         self.far_dte_input.setSpecialValueText("")
         self.far_dte_input.setMaximum(730)
@@ -88,9 +101,7 @@ class InputPanel(QWidget):
             "Days to expiry for far dated option (must be > near DTE)"
         )
         far_layout.addWidget(self.far_dte_input)
-
         far_layout.addWidget(QLabel("Far Strike:"))
-        self.far_strike_input = QDoubleSpinBox()
         self.far_strike_input.setMinimum(0.01)
         self.far_strike_input.setMaximum(10000.00)
         self.far_strike_input.setDecimals(2)
@@ -100,19 +111,7 @@ class InputPanel(QWidget):
             "Strike price for far dated option (positive, 2 decimals)"
         )
         far_layout.addWidget(self.far_strike_input)
-
-        group_layout.addLayout(far_layout)
-
-        group_box.setLayout(group_layout)
-        layout.addWidget(group_box)
-
-        # Fetch button
-        self.fetch_button = QPushButton("Fetch Data")
-        self.fetch_button.setToolTip("Retrieve market data and options chains")
-        layout.addWidget(self.fetch_button)
-
-        # Initial validation
-        self._validate_inputs()
+        return far_layout
 
     @no_type_check
     def _connect_signals(self) -> None:

@@ -63,7 +63,7 @@ class SpreadModelerWindow(QMainWindow):
     def setup_ui(self) -> None:
         central = QWidget(self)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setContentsMargins(8, 8, 8, 8)
 
         header_widget = self._create_header_widget()
         top_container = self._create_top_container(header_widget)
@@ -86,7 +86,7 @@ class SpreadModelerWindow(QMainWindow):
         header_widget = QWidget(self)
         header_layout = QHBoxLayout(header_widget)
         header_layout.setSpacing(8)
-        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setContentsMargins(8, 8, 8, 8)
         self.underlying_input.setParent(header_widget)
         self.underlying_input.setMaxLength(10)
         fm = self.underlying_input.fontMetrics()
@@ -107,13 +107,14 @@ class SpreadModelerWindow(QMainWindow):
     def _create_top_container(self, header_widget: QWidget) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(header_widget)
         layout.addWidget(self.expiry_ruler)
         return container
 
     def _create_middle_container(self) -> QWidget:
         content_layout = QHBoxLayout()
+        content_layout.setContentsMargins(8, 8, 8, 8)
         left_layout = QVBoxLayout()
         left_layout.addWidget(self.input_panel)
         left_layout.addWidget(self.data_panel)
@@ -126,14 +127,14 @@ class SpreadModelerWindow(QMainWindow):
     def _create_status_container(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(self.status_panel)
         return container
 
     def _create_bottom_container(self) -> QWidget:
         container = QWidget(self)
         layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.addStretch()
         self.clear_messages_button = QPushButton("Clear Messages", container)
         layout.addWidget(self.clear_messages_button)
